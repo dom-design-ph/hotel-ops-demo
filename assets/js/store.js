@@ -590,13 +590,13 @@
     function day(full) {
       const d = S.date, at = (dd, t) => new Date(dd + "T" + t + ":00").getTime();
       clock = at(d, "07:00");
-      [["frontdesk1", "06:00", "14:00"], ["frontdesk2", "14:00", "22:00"], ["cashier1", "08:00", "17:00"], ["events1", "09:00", "18:00"], ["manager", "09:00", "17:00"], ["auditor1", "22:00", "06:00"]].forEach(([u, a, b]) => {
+      [["frontdesk1", "06:00", "14:00"], ["frontdesk2", "14:00", "22:00"], ["frontdesk3", "08:00", "17:00"], ["events1", "09:00", "18:00"], ["manager", "09:00", "17:00"], ["auditor1", "22:00", "06:00"]].forEach(([u, a, b]) => {
         if (!full && (u === "auditor1" || u === "frontdesk2")) return;
         if ((u === "events1" || u === "manager") && dow(d) === 0) return;
         const inTs = at(d, a) + Math.floor(rnd() * 12) * 60000, outD = b < a ? addDays(d, 1) : d;
         S.sessions.push({ id: "L" + (S.sessions.length + 1) + "-seed", user: u, date: d, inTs, outTs: full ? at(outD, b) + Math.floor(rnd() * 20) * 60000 : null, device: u === "manager" ? "iPhone" : "Windows" });
       });
-      as("cashier1"); openShift(5000);
+      as("frontdesk3"); openShift(5000);
       if (full || true) as("frontdesk1");
       // new bookings
       plan.filter((p) => !p.created && (p.bookedOn <= d) && p.arrival >= d).forEach((p) => {
@@ -605,7 +605,7 @@
         const r = createRes({ ...p, room: free.no });
         p.id = r.id;
         if (p.senior) setDiscount(r.id, { type: rnd() < 0.7 ? "Senior citizen" : "PWD", count: 1, idNo: (rnd() < 0.7 ? "SC-" : "PWD-") + Math.floor(10000 + rnd() * 89999) });
-        if (p.deposit) { as("cashier1"); pay({ res: r.id }, { method: rnd() < 0.7 ? "GCash" : "Bank transfer", amount: Math.round(quote({ typeId: r.typeId, arrival: r.arrival, departure: r.departure, guests: r.guests }).total / 2), note: "50% deposit" }); as("frontdesk1"); }
+        if (p.deposit) { as("frontdesk3"); pay({ res: r.id }, { method: rnd() < 0.7 ? "GCash" : "Bank transfer", amount: Math.round(quote({ typeId: r.typeId, arrival: r.arrival, departure: r.departure, guests: r.guests }).total / 2), note: "50% deposit" }); as("frontdesk1"); }
       });
       // events booked
       as("events1");
@@ -614,11 +614,11 @@
         const ev = saveEvent({ title: e.title, client: e.client, phone: e.phone, pkg: e.pkg, hall: e.hall, date: e.date, start: e.start, hours: pkg(e.pkg).hours, pax: e.pax,
           addons: e.adds.map(([id, q]) => { const a = S.addons.find((x) => x.id === id); return { id, name: a.name, price: a.price, qty: q }; }), discount: 0, status: e.status });
         e.id = ev.id;
-        if (e.status === "confirmed") { as("cashier1"); pay({ evt: ev.id }, { method: rnd() < 0.5 ? "Bank transfer" : "GCash", amount: Math.round(eventCalc(ev).total * 0.5), note: "50% downpayment" }); as("events1"); }
+        if (e.status === "confirmed") { as("frontdesk3"); pay({ evt: ev.id }, { method: rnd() < 0.5 ? "Bank transfer" : "GCash", amount: Math.round(eventCalc(ev).total * 0.5), note: "50% downpayment" }); as("events1"); }
       });
       // event balances on the day (past days only)
       if (full) evPlan.filter((e) => e.date === d && e.id && e.status === "confirmed").forEach((e) => {
-        as("cashier1"); const ev = evtById(e.id); const due = r2(eventCalc(ev).total - paid({ evt: ev.id })); if (due > 0) pay({ evt: ev.id }, { method: rnd() < 0.5 ? "Bank transfer" : "Cash", amount: due, note: "Full payment" });
+        as("frontdesk3"); const ev = evtById(e.id); const due = r2(eventCalc(ev).total - paid({ evt: ev.id })); if (due > 0) pay({ evt: ev.id }, { method: rnd() < 0.5 ? "Bank transfer" : "Cash", amount: due, note: "Full payment" });
       });
       // departures
       const deps = S.res.filter((r) => r.status === "inhouse" && r.departure === d);
@@ -627,7 +627,7 @@
         as("frontdesk1");
         if (rnd() < 0.35) addCharge({ res: r.id }, { extraId: "resto", unit: 250 + Math.round(rnd() * 25) * 50 });
         if (rnd() < 0.15) addCharge({ res: r.id }, { extraId: "minibar", unit: 120 + Math.round(rnd() * 10) * 20 });
-        as("cashier1"); const bal = balance({ res: r.id }); if (bal > 0) pay({ res: r.id }, { method: payMethod(), amount: bal });
+        as("frontdesk3"); const bal = balance({ res: r.id }); if (bal > 0) pay({ res: r.id }, { method: payMethod(), amount: bal });
         if (bal < 0) pay({ res: r.id }, { method: "Cash", amount: -bal, refund: true, note: "Excess deposit" });
         as("frontdesk1"); checkOut(r.id);
       });
@@ -639,13 +639,13 @@
         if (!full && i % 2 === 1) return;
         if (room(r.room).hk !== "clean") room(r.room).hk = "clean";
         as("frontdesk1"); try { checkIn(r.id); } catch (e) { return; }
-        if (r.source === "Agoda") { as("cashier1"); pay({ res: r.id }, { method: "OTA prepaid", amount: quote({ typeId: r.typeId, arrival: r.arrival, departure: r.departure, guests: r.guests, rate: r.rate }).total, note: "Agoda collect · " + r.otaRef }); }
+        if (r.source === "Agoda") { as("frontdesk3"); pay({ res: r.id }, { method: "OTA prepaid", amount: quote({ typeId: r.typeId, arrival: r.arrival, departure: r.departure, guests: r.guests, rate: r.rate }).total, note: "Agoda collect · " + r.otaRef }); }
         as("frontdesk1");
         if (rnd() < 0.2) addCharge({ res: r.id }, { extraId: pick(["pillow", "towel", "blanket", "kit"]), qty: 1, unit: S.extras.find((x) => x.id === "pillow").price });
         if (r.guests > type(r.typeId).basePax && rnd() < 0.3) addCharge({ res: r.id }, { extraId: "bed", qty: 1, unit: 800 });
       });
       if (full) {
-        as("cashier1"); const s = myShift(); const exp = expectedCash(s);
+        as("frontdesk3"); const s = myShift(); const exp = expectedCash(s);
         closeShift(diffDays(START, d) === 9 ? exp - 200 : exp, diffDays(START, d) === 9 ? "Short ₱200 – under review" : "");
         as("auditor1"); clock = at(addDays(d, 1), "02:00"); runAudit({ noShowPending: true });
       }
@@ -693,8 +693,17 @@
       S.users.forEach((u) => { if (["Cashier", "Front desk / Cashier"].includes(u.role)) u.role = "Front desk"; });
       save();
     }
-    // migration: accounting module + demo accountant
-    if (!S.roles.includes("Owner / General Manager")) S.roles.push("Owner / General Manager");
+    // migration: there is no separate cashier – demo user "cashier1" becomes front desk "frontdesk3"
+    if (S.users.some((u) => u.id === "cashier1") && !S.users.some((u) => u.id === "frontdesk3")) {
+      const o = "cashier1", n = "frontdesk3", sw = (x, k) => { if (x && x[k] === o) x[k] = n; };
+      S.users.forEach((u) => { if (u.id === o) { u.id = n; u.role = "Front desk"; u.pin = hashPin(n, "1234"); } });
+      S.tx.forEach((t) => { sw(t, "user"); sw(t.void, "by"); }); S.shifts.forEach((x) => sw(x, "user")); S.sessions.forEach((x) => sw(x, "user"));
+      S.log.forEach((x) => sw(x, "user")); S.res.forEach((x) => sw(x, "by")); S.events.forEach((x) => sw(x, "by")); S.moves.forEach((x) => sw(x, "user")); S.days.forEach((x) => sw(x, "by"));
+      S.assets.forEach((x) => { sw(x, "createdBy"); (x.history || []).forEach((hh) => sw(hh, "by")); sw(x.disposed, "by"); });
+      if (S.acct) ["bills", "pays", "journals"].forEach((k) => S.acct[k].forEach((x) => sw(x, "by")));
+      save();
+    }
+    // migration: accounting module + demo accountant    if (!S.roles.includes("Owner / General Manager")) S.roles.push("Owner / General Manager");
     if (!S.users.some((u) => u.id === "owner")) { const d = D.users.find((u) => u.id === "owner"); S.users.push({ ...d, pin: hashPin(d.id, "1234"), active: true }); }
     if (!S.users.some((u) => u.id === "accounting1")) { const d = D.users.find((u) => u.id === "accounting1"); S.users.push({ ...d, pin: hashPin(d.id, "1234"), active: true }); }
     if (window.QMA && !S.acct) { QMA.seed(); }

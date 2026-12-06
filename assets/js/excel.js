@@ -51,7 +51,7 @@
     r.txs.forEach((t) => tx.push([t.id, D(t.date), T(t.ts), t.kind, t.cat, QM.refLabel(t), t.desc, t.qty || 1, t.unit || t.amount, ["charge", "refund"].includes(t.kind) ? t.amount : 0, ["payment", "discount"].includes(t.kind) ? t.amount : 0, t.method || "", t.shift || "", U(t.user), t.void ? U(t.void.by) : "", t.void ? t.void.reason : ""]));
     XLSX.utils.book_append_sheet(wb, sheet(tx, { money: [8, 9, 10] }), "Transactions");
     // 4 collections detail
-    const pay = [["Business date", "Time", "Type", "Method", "Amount", "Folio / event", "Reference", "Shift", "Cashier"]];
+    const pay = [["Business date", "Time", "Type", "Method", "Amount", "Folio / event", "Reference", "Shift", "Received by"]];
     [...r.payments, ...r.refunds].sort((a, b) => a.ts - b.ts).forEach((t) => pay.push([D(t.date), T(t.ts), t.kind, t.method, t.kind === "refund" ? -t.amount : t.amount, QM.refLabel(t), t.desc, t.shift, U(t.user)]));
     XLSX.utils.book_append_sheet(wb, sheet(pay, { money: [4] }), "Collections");
     // 5 cashier summary (same sheet the front desk extracts – so both files can be compared line by line)
@@ -86,20 +86,21 @@
 
   function addCashierSheets(wb, cs, standalone) {
     const s = S(), M = s.methods;
-    const who = cs.userId ? `${U(cs.userId)} (@${cs.userId})` : "All cashiers";
-    const rows = [...(standalone ? head("CASHIER SUMMARY", cs.from, cs.to) : [["CASHIER SUMMARY"], [cs.from === cs.to ? "Business date: " + D(cs.from) : `Period: ${D(cs.from)} to ${D(cs.to)}`]]), ["Cashier: " + who], [],
-      ["Shift", "Cashier", "Business date", "Opened", "Closed", "Opening fund", ...M, "Total collected", "Expected cash in drawer", "Counted cash", "Over / (short)", "Note"]];
+    const who = cs.userId ? `${U(cs.userId)} (@${cs.userId})` : "All front desk staff";
+    // identical layout whether the front desk extracts it or it sits inside the auditor's report
+    const rows = [...head("CASHIER SUMMARY", cs.from, cs.to).slice(0, -1), ["Front desk staff: " + who], [],
+      ["Shift", "Front desk staff", "Business date", "Opened", "Closed", "Opening fund", ...M, "Total collected", "Expected cash in drawer", "Counted cash", "Over / (short)", "Note"]];
     cs.shifts.forEach((x) => rows.push([x.id, U(x.user), D(x.date), T(x.openTs), x.closeTs ? T(x.closeTs) : "STILL OPEN", x.fund, ...M.map((m) => x.byMethod[m]), x.total, x.expectedNow, x.closeTs ? x.counted : "", x.closeTs ? x.overShort : "", x.note || ""]));
     rows.push(["TOTAL", "", "", "", "", cs.shifts.reduce((a, x) => a + x.fund, 0), ...M.map((m) => cs.byMethod[m]), cs.total, cs.shifts.reduce((a, x) => a + x.expectedNow, 0), cs.shifts.filter((x) => x.closeTs).reduce((a, x) => a + x.counted, 0), cs.overShort, ""]);
     rows.push([], ["TOTALS BY PAYMENT METHOD"], ...M.map((m) => ["   " + m, cs.byMethod[m]]), ["   TOTAL COLLECTED", cs.total], ["   Cash over / (short)", cs.overShort]);
     if (cs.open) rows.push([], [`⚠ ${cs.open} shift(s) still open – figures can still change until the shift is closed.`]);
-    rows.push([], ["This total must equal \"Total collections\" in the auditor's end-of-day report for the same date."], [], ["Cashier signature: ____________________", "", "", "Received / checked by (auditor): ____________________"]);
+    rows.push([], ["This total must equal \"Total collections\" in the auditor's end-of-day report for the same date."], [], ["Front desk signature: ____________________", "", "", "Received / checked by (auditor): ____________________"]);
     const first = rows.findIndex((r) => r[0] === "Shift");
     const ws = sheet(rows, { widths: [16, 18, 15, 20, 20, 14, ...M.map(() => 14), 16, 18, 14, 14, 24] });
     const range = XLSX.utils.decode_range(ws["!ref"]);
     for (let R = first + 1; R <= range.e.r; R++) for (let C = 1; C <= range.e.c; C++) { const c = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (c && c.t === "n") c.z = "#,##0.00"; }
     XLSX.utils.book_append_sheet(wb, ws, "Cashier summary");
-    const tx = [["Shift", "Cashier", "Business date", "Time", "Type", "Method", "Amount", "Folio / event", "Reference"]];
+    const tx = [["Shift", "Front desk staff", "Business date", "Time", "Type", "Method", "Amount", "Folio / event", "Reference"]];
     cs.shifts.forEach((x) => x.txs.forEach((t) => tx.push([x.id, U(t.user), D(t.date), T(t.ts), t.kind === "refund" ? "Refund" : "Payment", t.method, t.kind === "refund" ? -t.amount : t.amount, QM.refLabel(t), t.desc])));
     tx.push(["TOTAL", "", "", "", "", "", cs.total, "", ""]);
     XLSX.utils.book_append_sheet(wb, sheet(tx, { money: [6] }), "Cashier transactions");
