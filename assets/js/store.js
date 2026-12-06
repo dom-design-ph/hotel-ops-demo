@@ -341,7 +341,7 @@
     const fields = { name: d.name.trim(), cat: d.cat, location: d.location, cost: r2(d.cost), salvage: r2(d.salvage || 0), life: +d.life, acquired: d.acquired,
       serial: d.serial || "", supplier: d.supplier || "", condition: d.condition || "Good", notes: d.notes || "" };
     if (x) { Object.assign(x, fields); log("Edited asset", `${x.tag} · ${x.name}`); }
-    else for (let i = 0; i < qty; i++) { x = { id: "A" + ++S.seq.asset, tag: "QM-FA-" + String(S.seq.asset).padStart(5, "0"), ...fields, disposed: null, history: [] }; S.assets.push(x); made.push(x); }
+    else { const batch = "A" + (S.seq.asset + 1); for (let i = 0; i < qty; i++) { x = { id: "A" + ++S.seq.asset, tag: "QM-FA-" + String(S.seq.asset).padStart(5, "0"), ...fields, batch, createdBy: me ? me.id : "system", disposed: null, history: [] }; S.assets.push(x); made.push(x); } }
     if (made.length) log("New asset", `${made[0].tag}${made.length > 1 ? "–" + made[made.length - 1].tag : ""} · ${fields.name} × ${made.length} · ${money(fields.cost)} each · ${fields.location}`);
     save(); return x;
   }
@@ -407,6 +407,19 @@
       return { s, opening, inQ, used, variance, closing, usedValue: r2(used * s.cost), varianceValue: r2(variance * s.cost), stockValue: r2(closing * s.cost), low: s.stock <= s.reorder };
     });
     return { from, to, rows, moves: mv, usedValue: r2(rows.reduce((a, r) => a + r.usedValue, 0)), stockValue: r2(rows.reduce((a, r) => a + r.stockValue, 0)), varianceValue: r2(rows.reduce((a, r) => a + r.varianceValue, 0)) };
+  }
+
+  /* ---------- cashier summary (what the front desk extracts; must tally with the audit report) ---------- */
+  function cashierSummary(from, to, userId) {
+    const shifts = S.shifts.filter((s) => s.date >= from && s.date <= to && (!userId || s.user === userId)).map((s) => {
+      const txs = shiftTx(s), m = {}; S.methods.forEach((k) => (m[k] = 0));
+      txs.forEach((t) => (m[t.method] = r2(m[t.method] + (t.kind === "refund" ? -t.amount : t.amount))));
+      return { ...s, txs, byMethod: m, total: r2(Object.values(m).reduce((a, b) => a + b, 0)), expectedNow: s.closeTs ? s.expected : expectedCash(s) };
+    });
+    const byMethod = {}; S.methods.forEach((k) => (byMethod[k] = r2(shifts.reduce((a, s) => a + s.byMethod[k], 0))));
+    const total = r2(shifts.reduce((a, s) => a + s.total, 0));
+    const overShort = r2(shifts.filter((s) => s.closeTs).reduce((a, s) => a + s.overShort, 0));
+    return { from, to, userId, shifts, byMethod, total, overShort, open: shifts.filter((s) => !s.closeTs).length };
   }
 
   /* ---------- staff, logins & duty ---------- */
@@ -516,10 +529,12 @@
     const deposits = S.res.filter((r) => r.status === "reserved").map((r) => ({ r, bal: balance({ res: r.id }) })).filter((x) => x.bal < 0);
     const evtOpen = S.events.filter((e) => ["tentative", "confirmed", "completed"].includes(e.status)).map((e) => ({ e, total: eventCalc(e).total, paid: paid({ evt: e.id }) })).filter((x) => Math.abs(x.total - x.paid) > 0.01 && (x.paid > 0 || x.e.status === "completed"));
     const tally = { opening, net, collections, closing, check: r2(opening + net - collections - closing) };
+    const cashier = cashierSummary(from, to);
+    tally.cashierTotal = cashier.total; tally.cashierCheck = r2(cashier.total - collections);
     return {
       from, to, days, txs: all, charges, discounts, payments, refunds, revenue, discByCat, extrasByItem, collByMethod,
       roomDays, rooms: tot, sources, vat: { gross, disc, net, exemptNet, vatable, vat, rate: S.business.vatRate }, shifts, shortOver, events, voids, logs,
-      openFolios, deposits, evtOpen, tally,
+      openFolios, deposits, evtOpen, tally, cashier,
       summary: { gross, disc, net, collections, opening, closing, occ: tot.occ, adr: tot.adr, revpar: tot.revpar, sold: tot.sold, shortOver, vat },
     };
   }
@@ -657,6 +672,7 @@
     moveStock("ink", { type: "out", qty: supply("ink").stock - 2, to: "Accounting office" });
     day(false);
     S.log = S.log.filter((l) => l.action !== "New asset");
+    if (window.QMA) QMA.seed();
     me = null; clock = null; S.log.push({ ts: now(), date: S.date, user: "system", action: "Demo data loaded", detail: `21 days of sample history · ${S.assets.length} assets` });
     bulk = false; save();
   }
@@ -664,11 +680,20 @@
   function load() {
     try { S = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { S = null; }
     if (!S || S.v !== 1) seedDemo();
+    // migration: Front desk and Cashier became one role
+    if (S.roles.includes("Cashier") || S.roles.includes("Front desk")) {
+      S.roles = ["Front desk / Cashier", ...S.roles.filter((r) => r !== "Front desk" && r !== "Cashier")];
+      S.users.forEach((u) => { if (u.role === "Front desk" || u.role === "Cashier") u.role = "Front desk / Cashier"; });
+      save();
+    }
+    // migration: accounting module + demo accountant
+    if (!S.users.some((u) => u.id === "accounting1")) { const d = D.users.find((u) => u.id === "accounting1"); S.users.push({ ...d, pin: hashPin(d.id, "1234"), active: true }); }
+    if (window.QMA && !S.acct) { QMA.seed(); }
   }
 
   window.QM = {
     load, get: () => S, onChange: (f) => listeners.push(f), save,
-    login, logout, me: () => me, restoreLogin, saveUser, duty, userName, userById,
+    cashierSummary, login, logout, me: () => me, restoreLogin, saveUser, duty, userName, userById,
     resetDemo: () => { seedDemo(); me = null; sessionStorage.removeItem("qmh-session"); emit(); },
     // helpers
     addDays, diffDays, dow, fmtDate, money, r2, todayLocal, type, room, resById, evtById, holiday, isPeak, pkg, hall, endTime,

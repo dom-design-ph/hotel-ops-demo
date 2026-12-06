@@ -12,15 +12,14 @@
 
   const NAV = [
     ["dash", "Today", "◎"], ["rooms", "Rooms", "▦"], ["res", "Reservations", "☰"], ["events", "Events", "✦"], ["cashier", "Cashier", "₱"],
-    ["assets", "Assets", "⌂"], ["supplies", "Supplies", "▤"], ["audit", "Night audit", "☾"], ["reports", "Reports", "▲"], ["staff", "Staff & duty", "☺"], ["settings", "Settings", "⚙"],
+    ["assets", "Assets", "⌂"], ["supplies", "Supplies", "▤"], ["audit", "Night audit", "☾"], ["reports", "Reports", "▲"], ["acct", "Accounting", "⚖"], ["staff", "Staff & duty", "☺"], ["settings", "Settings", "⚙"],
   ];
   const ACCESS = {
-    "Front desk": ["dash", "rooms", "res", "cashier", "supplies"],
-    Cashier: ["dash", "rooms", "res", "events", "cashier"],
+    "Front desk / Cashier": ["dash", "rooms", "res", "events", "cashier", "supplies"],
     Events: ["dash", "events", "cashier"],
     Housekeeping: ["dash", "rooms", "supplies"],
-    Auditor: ["dash", "rooms", "res", "events", "cashier", "assets", "supplies", "audit", "reports", "staff"],
-    Accounting: ["dash", "res", "events", "cashier", "assets", "supplies", "reports", "staff"],
+    Auditor: ["dash", "rooms", "res", "events", "cashier", "assets", "supplies", "audit", "reports", "acct", "staff"],
+    Accounting: ["dash", "res", "events", "cashier", "assets", "supplies", "reports", "acct", "staff"],
     Manager: NAV.map((n) => n[0]),
   };
   const allowed = (v) => me() && (ACCESS[me().role] || []).includes(v);
@@ -127,7 +126,7 @@
     const onDuty = QM.duty(QM.addDays(d, -1), d).filter((x) => x.open);
     return `<div class="head"><div><h1>Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 18 ? "afternoon" : "evening"}, ${h(me().name.split(" ")[0])}</h1><p>${fd(d, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}${QM.holiday(d) ? " · " + h(QM.holiday(d).name) : ""} · check-in ${s.business.checkIn} · check-out ${s.business.checkOut}</p></div>
       <div class="row">${allowed("res") ? `<button class="btn pri" onclick="A.newRes()">+ New reservation</button>` : ""}${allowed("events") ? `<button class="btn" onclick="A.eventForm()">+ New event</button>` : ""}</div></div>
-      ${!shift && ["Cashier", "Front desk"].includes(me().role) ? `<div class="box row"><span class="grow">💡 Open your cashier shift before taking payments.</span><button class="btn gold sm" onclick="A.go('cashier')">Open shift</button></div>` : ""}
+      ${!shift && me().role === "Front desk / Cashier" ? `<div class="box row"><span class="grow">💡 Open your cashier shift before taking payments.</span><button class="btn gold sm" onclick="A.go('cashier')">Open shift</button></div>` : ""}
       <div class="kpis">
         <div class="kpi dark"><div class="l">Occupancy tonight</div><div class="v">${Math.round((occ / sellable) * 100)}%</div><div class="s">${occ} of ${sellable} rooms in-house</div></div>
         <div class="kpi"><div class="l">Arrivals to check in</div><div class="v">${arrivals.length}</div><div class="s">${s.res.filter((r) => r.checkedIn === d).length} already checked in</div></div>
@@ -378,9 +377,31 @@
           <p class="small muted">The system compares your count with what it expects. Any over/short is recorded under your name.</p></div>
         <div class="panel"><h3>This shift's transactions (${mine.length})</h3><div class="tw" style="max-height:320px;overflow-y:auto"><table class="t">${mine.map((t) => `<tr class="${t.void ? "void" : ""}"><td class="small">${tm(t.ts)}</td><td>${h(QM.refLabel(t))}</td><td>${t.method}</td><td class="num">${t.kind === "refund" ? "−" : ""}${M(t.amount)}</td></tr>`).join("") || `<tr><td class="empty">No payments yet.</td></tr>`}</table></div></div></div>`
       : `<div class="panel" style="max-width:520px"><h3>Open your shift</h3><p class="muted">Count the starting cash (change fund) in your drawer.</p><div class="row"><input type="number" id="os_fund" placeholder="e.g. 5000" style="max-width:200px"><button class="btn gold" onclick="A.act(()=>QM.openShift(+A.val('os_fund')||0),'Shift opened')">Open shift</button></div></div>`}
+      <div class="panel"><h3>Cashier summary <span class="small muted" style="font-family:var(--font);font-weight:400">extract or print · matches the auditor's end-of-day report</span></h3>
+        <div class="row"><label class="f" style="margin:0"><span>From</span><input type="date" id="cx_from" value="${A.ui.cxFrom || s.date}" max="${s.date}" style="width:auto"></label>
+          <label class="f" style="margin:0"><span>To</span><input type="date" id="cx_to" value="${A.ui.cxTo || s.date}" max="${s.date}" style="width:auto"></label>
+          <label class="f" style="margin:0"><span>Cashier</span><select id="cx_who" style="width:auto">${["Auditor", "Manager", "Accounting"].includes(me().role) ? `<option value="">All cashiers</option>` : ""}${s.users.filter((u) => ["Auditor", "Manager", "Accounting"].includes(me().role) || u.id === me().id).map((u) => `<option value="${u.id}" ${u.id === me().id ? "selected" : ""}>${h(u.name)}</option>`).join("")}</select></label>
+          <div style="align-self:end" class="row"><button class="btn" onclick="A.printCashier(A.val('cx_from'),A.val('cx_to'),A.val('cx_who'))">🖨 Print</button><button class="btn gold" onclick="A.xlsCashier(A.val('cx_from'),A.val('cx_to'),A.val('cx_who'))">⬇ Cashier Summary (Excel)</button></div></div>
+        <p class="small muted" style="margin:8px 0 0">The night auditor's end-of-day Excel contains the same Cashier summary sheet, and checks that all cashier summaries add up to the day's total collections.</p></div>
       <div class="panel"><h3>Shift history</h3><div class="tw"><table class="t"><tr><th>Shift</th><th>Staff</th><th>Date</th><th>Opened</th><th>Closed</th><th class="num">Fund</th><th class="num">Expected cash</th><th class="num">Counted</th><th class="num">Over / short</th></tr>
         ${recent.map((x) => `<tr><td>${x.id}</td><td>${h(QM.userName(x.user))}</td><td>${fd(x.date, { month: "short", day: "numeric" })}</td><td>${tm(x.openTs)}</td><td>${x.closeTs ? tm(x.closeTs) : '<span class="pill green">open</span>'}</td><td class="num">${M(x.fund)}</td><td class="num">${M(x.closeTs ? x.expected : QM.expectedCash(x))}</td><td class="num">${x.closeTs ? M(x.counted) : "–"}</td><td class="num ${x.overShort < 0 ? "neg" : ""}">${x.closeTs ? (x.overShort === 0 ? "✓ exact" : M(x.overShort)) : "–"}${x.note ? `<div class="small muted">${h(x.note)}</div>` : ""}</td></tr>`).join("")}</table></div></div>`;
   };
 
+  A.printCashier = (from, to, userId) => {
+    if (!from || !to || to < from) return A.toast("Check the dates.", true);
+    const cs = QM.cashierSummary(from, to, userId || null), m = S().methods;
+    A.printHTML("Cashier Summary " + from, `${A.hotelHead("Cashier Summary")}
+      <p><b>Period:</b> ${from === to ? fd(from, { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : fd(from) + " – " + fd(to)} · <b>Cashier:</b> ${userId ? h(QM.userName(userId)) : "All cashiers"}</p>
+      <table><tr><th>Shift</th><th>Cashier</th><th>Date</th><th>Opened</th><th>Closed</th><th class="num">Fund</th>${m.map((x) => `<th class="num">${x}</th>`).join("")}<th class="num">Total</th><th class="num">Expected cash</th><th class="num">Counted</th><th class="num">Over/short</th></tr>
+      ${cs.shifts.map((x) => `<tr><td>${x.id}</td><td>${h(QM.userName(x.user))}</td><td>${fd(x.date, { month: "short", day: "numeric" })}</td><td>${tm(x.openTs)}</td><td>${x.closeTs ? tm(x.closeTs) : "OPEN"}</td><td class="num">${M(x.fund)}</td>${m.map((k) => `<td class="num">${M(x.byMethod[k])}</td>`).join("")}<td class="num"><b>${M(x.total)}</b></td><td class="num">${M(x.expectedNow)}</td><td class="num">${x.closeTs ? M(x.counted) : "–"}</td><td class="num">${x.closeTs ? M(x.overShort) : "–"}</td></tr>`).join("") || `<tr><td colspan="${11 + m.length}">No shifts in this period.</td></tr>`}
+      <tr class="tot"><td colspan="6">TOTAL</td>${m.map((k) => `<td class="num">${M(cs.byMethod[k])}</td>`).join("")}<td class="num">${M(cs.total)}</td><td></td><td></td><td class="num">${M(cs.overShort)}</td></tr></table>
+      <h2>Transactions</h2><table><tr><th>Shift</th><th>Time</th><th>Folio / event</th><th>Method</th><th>Reference</th><th class="num">Amount</th></tr>
+      ${cs.shifts.flatMap((x) => x.txs.map((t) => `<tr><td>${x.id}</td><td>${tm(t.ts)}</td><td>${h(QM.refLabel(t))}</td><td>${t.method}</td><td>${h(t.desc)}</td><td class="num">${t.kind === "refund" ? "−" : ""}${M(t.amount)}</td></tr>`)).join("")}
+      <tr class="tot"><td colspan="5">TOTAL COLLECTED</td><td class="num">${M(cs.total)}</td></tr></table>
+      ${cs.open ? `<p><b>⚠ ${cs.open} shift(s) still open</b>: totals can still change.</p>` : ""}
+      <p class="muted">This total must equal "Total collections" in the auditor's end-of-day report for the same date.</p>
+      <div class="sign"><div>Cashier signature</div><div>Received / checked by (auditor)</div></div>`);
+    QM.log("Printed cashier summary", `${from}${from !== to ? " to " + to : ""} · ${userId ? QM.userName(userId) : "all cashiers"}`);
+  };
   A.start = () => { QM.load(); QM.restoreLogin(); render(); };
 })();

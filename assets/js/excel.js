@@ -17,7 +17,7 @@
     return ws;
   }
   const head = (title, from, to) => [[S().business.name + " – " + S().business.branch], [title], [from === to ? "Business date: " + D(from) : `Period: ${D(from)} to ${D(to)}`], [`Generated ${T(Date.now())} by ${QM.me().name} (${QM.me().role})`], []];
-  function save(wb, name) { XLSX.writeFile(wb, name, { compression: true }); A.toast("Excel downloaded: " + name); }
+  function save(wb, name) { XLSX.writeFile(wb, name, { compression: true }); A.toast("Excel downloaded: " + name); QM.log("Downloaded Excel", name); }
 
   A.xlsReport = (from, to) => {
     if (!window.XLSX) return A.toast("Excel library didn't load (check the internet connection).", true);
@@ -30,6 +30,8 @@
       ["COLLECTIONS BY PAYMENT METHOD", ""], ...Object.entries(r.collByMethod).map(([k, v]) => ["   " + k, v]), ["TOTAL COLLECTIONS", r.summary.collections], [],
       ["TALLY (must balance)", ""], ["   Opening balance (guests & events owe − deposits held)", r.tally.opening], ["   + Net revenue", r.tally.net], ["   − Collections", -r.tally.collections], ["   = Closing balance", r.tally.closing],
       ["   Status", Math.abs(r.tally.check) < 0.01 ? "BALANCED ✓" : "OUT OF BALANCE by " + r.tally.check], [],
+      ["CASHIER SUMMARY CHECK (front desk vs audit)", ""], ["   Total of all cashier summaries", r.tally.cashierTotal], ["   Total collections in this report", r.summary.collections],
+      ["   Status", Math.abs(r.tally.cashierCheck) < 0.01 ? "MATCHES ✓" : "DIFFERENCE of " + r.tally.cashierCheck.toFixed(2)], [],
       ["CASH (per cashier shift)", ""], ...r.shifts.map((x) => [`   ${x.id} · ${U(x.user)} · expected ${x.expectedNow.toFixed(2)} · counted ${x.closeTs ? x.counted.toFixed(2) : "OPEN"}`, x.closeTs ? x.overShort : ""]), ["   Total over / (short)", r.shortOver], [],
       ["ROOMS", ""], ["   Room nights sold", r.rooms.sold], ["   Rooms available (room-nights)", r.rooms.available], ["   Occupancy", r.rooms.occ], ["   ADR (average daily rate)", r.rooms.adr], ["   RevPAR", r.rooms.revpar],
       ["   Arrivals", r.rooms.arrivals], ["   Departures", r.rooms.departures], ["   No-shows", r.rooms.noshows], [],
@@ -52,10 +54,8 @@
     const pay = [["Business date", "Time", "Type", "Method", "Amount", "Folio / event", "Reference", "Shift", "Cashier"]];
     [...r.payments, ...r.refunds].sort((a, b) => a.ts - b.ts).forEach((t) => pay.push([D(t.date), T(t.ts), t.kind, t.method, t.kind === "refund" ? -t.amount : t.amount, QM.refLabel(t), t.desc, t.shift, U(t.user)]));
     XLSX.utils.book_append_sheet(wb, sheet(pay, { money: [4] }), "Collections");
-    // 5 shifts
-    const sh = [["Shift", "Staff", "Date", "Opened", "Closed", "Opening fund", ...s.methods, "Expected cash", "Counted cash", "Over / (short)", "Note"]];
-    r.shifts.forEach((x) => sh.push([x.id, U(x.user), D(x.date), T(x.openTs), x.closeTs ? T(x.closeTs) : "OPEN", x.fund, ...s.methods.map((m) => x.byMethod[m] || 0), x.expectedNow, x.closeTs ? x.counted : "", x.closeTs ? x.overShort : "", x.note || ""]));
-    XLSX.utils.book_append_sheet(wb, sheet(sh, { money: [5, ...s.methods.map((_, i) => 6 + i), 6 + s.methods.length, 7 + s.methods.length, 8 + s.methods.length] }), "Cashier shifts");
+    // 5 cashier summary (same sheet the front desk extracts – so both files can be compared line by line)
+    addCashierSheets(wb, r.cashier, false);
     // 6 sources
     const src = [["Source", "Bookings", "Room nights", "Room revenue", "Commission %", "Commission due"]];
     r.sources.forEach((x) => src.push([x.source, x.bookings, x.nights, x.revenue, x.pct / 100, x.commission]));
@@ -82,6 +82,33 @@
     // 12 duty + audit trail
     addStaffSheets(wb, from, to);
     save(wb, from === to ? `QMH_EOD_${from}.xlsx` : `QMH_Report_${from}_to_${to}.xlsx`);
+  };
+
+  function addCashierSheets(wb, cs, standalone) {
+    const s = S(), M = s.methods;
+    const who = cs.userId ? `${U(cs.userId)} (@${cs.userId})` : "All cashiers";
+    const rows = [...(standalone ? head("CASHIER SUMMARY", cs.from, cs.to) : [["CASHIER SUMMARY"], [cs.from === cs.to ? "Business date: " + D(cs.from) : `Period: ${D(cs.from)} to ${D(cs.to)}`]]), ["Cashier: " + who], [],
+      ["Shift", "Cashier", "Business date", "Opened", "Closed", "Opening fund", ...M, "Total collected", "Expected cash in drawer", "Counted cash", "Over / (short)", "Note"]];
+    cs.shifts.forEach((x) => rows.push([x.id, U(x.user), D(x.date), T(x.openTs), x.closeTs ? T(x.closeTs) : "STILL OPEN", x.fund, ...M.map((m) => x.byMethod[m]), x.total, x.expectedNow, x.closeTs ? x.counted : "", x.closeTs ? x.overShort : "", x.note || ""]));
+    rows.push(["TOTAL", "", "", "", "", cs.shifts.reduce((a, x) => a + x.fund, 0), ...M.map((m) => cs.byMethod[m]), cs.total, cs.shifts.reduce((a, x) => a + x.expectedNow, 0), cs.shifts.filter((x) => x.closeTs).reduce((a, x) => a + x.counted, 0), cs.overShort, ""]);
+    rows.push([], ["TOTALS BY PAYMENT METHOD"], ...M.map((m) => ["   " + m, cs.byMethod[m]]), ["   TOTAL COLLECTED", cs.total], ["   Cash over / (short)", cs.overShort]);
+    if (cs.open) rows.push([], [`⚠ ${cs.open} shift(s) still open – figures can still change until the shift is closed.`]);
+    rows.push([], ["This total must equal \"Total collections\" in the auditor's end-of-day report for the same date."], [], ["Cashier signature: ____________________", "", "", "Received / checked by (auditor): ____________________"]);
+    const first = rows.findIndex((r) => r[0] === "Shift");
+    const ws = sheet(rows, { widths: [16, 18, 15, 20, 20, 14, ...M.map(() => 14), 16, 18, 14, 14, 24] });
+    const range = XLSX.utils.decode_range(ws["!ref"]);
+    for (let R = first + 1; R <= range.e.r; R++) for (let C = 1; C <= range.e.c; C++) { const c = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (c && c.t === "n") c.z = "#,##0.00"; }
+    XLSX.utils.book_append_sheet(wb, ws, "Cashier summary");
+    const tx = [["Shift", "Cashier", "Business date", "Time", "Type", "Method", "Amount", "Folio / event", "Reference"]];
+    cs.shifts.forEach((x) => x.txs.forEach((t) => tx.push([x.id, U(t.user), D(t.date), T(t.ts), t.kind === "refund" ? "Refund" : "Payment", t.method, t.kind === "refund" ? -t.amount : t.amount, QM.refLabel(t), t.desc])));
+    tx.push(["TOTAL", "", "", "", "", "", cs.total, "", ""]);
+    XLSX.utils.book_append_sheet(wb, sheet(tx, { money: [6] }), "Cashier transactions");
+  }
+  A.xlsCashier = (from, to, userId) => {
+    if (!window.XLSX) return A.toast("Excel library didn't load (check the internet connection).", true);
+    const cs = QM.cashierSummary(from, to, userId), wb = XLSX.utils.book_new(); addCashierSheets(wb, cs, true);
+    const who = userId ? "_" + userId : "_all";
+    save(wb, `Cashier Summary${who}_${from}${from !== to ? "_to_" + to : ""}.xlsx`);
   };
 
   function addAssetSheets(wb, from, to) {

@@ -65,14 +65,15 @@ window.QM_DEFAULTS = {
   ],
   // demo staff – every PIN is 1234 (the real version uses proper passwords via Supabase logins)
   users: [
-    { id: "frontdesk1", name: "Liza Navarro",   role: "Front desk" },
-    { id: "frontdesk2", name: "Carlo Aguilar",  role: "Front desk" },
-    { id: "cashier1",   name: "Grace Mercado",  role: "Cashier" },
+    { id: "frontdesk1", name: "Liza Navarro",   role: "Front desk / Cashier" },
+    { id: "frontdesk2", name: "Carlo Aguilar",  role: "Front desk / Cashier" },
+    { id: "cashier1",   name: "Grace Mercado",  role: "Front desk / Cashier" },
     { id: "events1",    name: "Bea Salazar",    role: "Events" },
     { id: "auditor1",   name: "Arnel Pascual",  role: "Auditor" },
+    { id: "accounting1",name: "Mylene Ocampo",  role: "Accounting" },
     { id: "manager",    name: "Ramon Tolentino",role: "Manager" },
   ],
-  roles: ["Front desk", "Cashier", "Events", "Housekeeping", "Auditor", "Accounting", "Manager"],
+  roles: ["Front desk / Cashier", "Events", "Housekeeping", "Auditor", "Accounting", "Manager"],
   halls: [
     { id: "BALL", name: "Grand Ballroom", cap: 300 },
     { id: "FHA",  name: "Function Hall A", cap: 120 },
