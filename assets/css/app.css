@@ -160,3 +160,4 @@ dialog::backdrop { background: rgba(20, 24, 38, .55); }
   .kpi .v { font-size: 24px; }
   .rooms { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
 }
+.ro-bar { background: #eef1f8; border: 1px solid #cfd8ea; color: #2c3e66; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
