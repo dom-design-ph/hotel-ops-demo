@@ -1,0 +1,147 @@
+/* Queen Margarette Hotel – demo defaults.
+   Room names and event packages come from queenmargarette.com.ph (Dec 2026).
+   ROOM RATES, room numbers and some package prices are PLACEHOLDERS – replace with the hotel's real figures. */
+window.QM_DEFAULTS = {
+  business: {
+    name: "Queen Margarette Hotel",
+    branch: "Main Branch – Lucena City",
+    checkIn: "14:00", checkOut: "12:00",
+    vatRate: 12,
+    currency: "₱",
+  },
+  // weekend = Friday & Saturday nights; holidays use the weekend rate
+  roomTypes: [
+    { id: "STD",  wing: "Main Wing",   name: "Standard Room",              base: 2200, weekend: 2500, basePax: 2, maxPax: 3, extraPax: 600 },
+    { id: "SUPO", wing: "Main Wing",   name: "Superior Room (Old)",        base: 2500, weekend: 2800, basePax: 2, maxPax: 3, extraPax: 600 },
+    { id: "SUP",  wing: "Main Wing",   name: "Superior Room",              base: 2800, weekend: 3200, basePax: 2, maxPax: 3, extraPax: 650 },
+    { id: "DLX",  wing: "Main Wing",   name: "Deluxe Room",                base: 3300, weekend: 3700, basePax: 2, maxPax: 4, extraPax: 700 },
+    { id: "EXE",  wing: "Main Wing",   name: "Executive Room",             base: 3900, weekend: 4400, basePax: 2, maxPax: 4, extraPax: 750 },
+    { id: "JSQO", wing: "Main Wing",   name: "Junior Suite (Old) – Queen", base: 4000, weekend: 4500, basePax: 2, maxPax: 4, extraPax: 750 },
+    { id: "JSTO", wing: "Main Wing",   name: "Junior Suite (Old) – Twin",  base: 4000, weekend: 4500, basePax: 2, maxPax: 4, extraPax: 750 },
+    { id: "JSQ",  wing: "Main Wing",   name: "Junior Suite – Queen",       base: 4500, weekend: 5000, basePax: 2, maxPax: 4, extraPax: 800 },
+    { id: "JST",  wing: "Main Wing",   name: "Junior Suite – Twin",        base: 4500, weekend: 5000, basePax: 2, maxPax: 4, extraPax: 800 },
+    { id: "MGS",  wing: "Main Wing",   name: "Margarette Suite",           base: 7500, weekend: 8500, basePax: 2, maxPax: 5, extraPax: 900 },
+    { id: "VIPS", wing: "Main Wing",   name: "VIP Suite",                  base: 9500, weekend: 10500, basePax: 2, maxPax: 6, extraPax: 1000 },
+    { id: "DORM", wing: "Main Wing",   name: "Dorm",                       base: 6000, weekend: 6500, basePax: 6, maxPax: 10, extraPax: 500 },
+    { id: "GDLS", wing: "Garden Wing", name: "Deluxe Room – Single",       base: 3000, weekend: 3400, basePax: 2, maxPax: 3, extraPax: 700 },
+    { id: "GFAM", wing: "Garden Wing", name: "Family Room",                base: 5500, weekend: 6200, basePax: 4, maxPax: 6, extraPax: 700 },
+    { id: "GJSQ", wing: "Garden Wing", name: "Junior Suite – Queen",       base: 4600, weekend: 5100, basePax: 2, maxPax: 4, extraPax: 800 },
+    { id: "GJQT", wing: "Garden Wing", name: "Junior Suite – Queen & Twin",base: 5200, weekend: 5800, basePax: 3, maxPax: 5, extraPax: 800 },
+    { id: "GJST", wing: "Garden Wing", name: "Junior Suite – Twin",        base: 4600, weekend: 5100, basePax: 2, maxPax: 4, extraPax: 800 },
+    { id: "GVIP", wing: "Garden Wing", name: "VIP Room",                   base: 8000, weekend: 9000, basePax: 2, maxPax: 5, extraPax: 900 },
+  ],
+  // [type, count] – room numbers are generated (placeholders)
+  roomPlan: [
+    ["STD", 4], ["SUPO", 2], ["SUP", 4], ["DLX", 4], ["EXE", 2], ["JSQO", 1], ["JSTO", 1],
+    ["JSQ", 2], ["JST", 2], ["MGS", 1], ["VIPS", 1], ["DORM", 1],
+    ["GDLS", 2], ["GFAM", 2], ["GJSQ", 1], ["GJQT", 1], ["GJST", 1], ["GVIP", 1],
+  ],
+  // price 0 = staff types the amount
+  extras: [
+    { id: "pillow",  name: "Extra pillow",              price: 150 },
+    { id: "towel",   name: "Extra towel",               price: 100 },
+    { id: "blanket", name: "Extra blanket",             price: 150 },
+    { id: "bed",     name: "Extra bed (per night)",     price: 800 },
+    { id: "kit",     name: "Toiletry kit",              price: 150 },
+    { id: "early",   name: "Early check-in",            price: 500 },
+    { id: "late",    name: "Late check-out (per hour)", price: 300 },
+    { id: "pool",    name: "Pool access (visitor)",     price: 250 },
+    { id: "resto",   name: "Restaurant charge",         price: 0 },
+    { id: "rsvc",    name: "Room service",              price: 0 },
+    { id: "minibar", name: "Minibar",                   price: 0 },
+    { id: "laundry", name: "Laundry",                   price: 0 },
+    { id: "damage",  name: "Damages / lost items",      price: 0 },
+  ],
+  sources: [
+    { id: "Walk-in", commission: 0 }, { id: "Phone", commission: 0 }, { id: "Facebook", commission: 0 },
+    { id: "Website", commission: 0 }, { id: "Agoda", commission: 15 }, { id: "Booking.com", commission: 15 },
+  ],
+  methods: ["Cash", "GCash", "Maya", "Card", "Bank transfer", "OTA prepaid"],
+  holidays: [
+    { date: "2026-12-08", name: "Immaculate Conception" }, { date: "2026-12-24", name: "Christmas Eve" },
+    { date: "2026-12-25", name: "Christmas Day" }, { date: "2026-12-30", name: "Rizal Day" },
+    { date: "2026-12-31", name: "New Year's Eve" }, { date: "2027-01-01", name: "New Year's Day" },
+    { date: "2027-02-14", name: "Valentine's Day" },
+  ],
+  // demo staff – every PIN is 1234 (the real version uses proper passwords via Supabase logins)
+  users: [
+    { id: "frontdesk1", name: "Liza Navarro",   role: "Front desk" },
+    { id: "frontdesk2", name: "Carlo Aguilar",  role: "Front desk" },
+    { id: "cashier1",   name: "Grace Mercado",  role: "Cashier" },
+    { id: "events1",    name: "Bea Salazar",    role: "Events" },
+    { id: "auditor1",   name: "Arnel Pascual",  role: "Auditor" },
+    { id: "manager",    name: "Ramon Tolentino",role: "Manager" },
+  ],
+  roles: ["Front desk", "Cashier", "Events", "Housekeeping", "Auditor", "Accounting", "Manager"],
+  halls: [
+    { id: "BALL", name: "Grand Ballroom", cap: 300 },
+    { id: "FHA",  name: "Function Hall A", cap: 120 },
+    { id: "GPV",  name: "Garden Pavilion", cap: 150 },
+  ],
+  // pricing: perhead = price × max(pax, minPax); fixed = price for includedPax, extra guests × extraPax
+  packages: [
+    { id: "SCH",  name: "Highlighted School Events", pricing: "perhead", price: 550,    minPax: 100, includedPax: 0,   extraPax: 0,    hours: 4, note: "1 complimentary Deluxe Room, 20% off extra rooms, pool access" },
+    { id: "KID",  name: "Kiddie Party Package",      pricing: "fixed",   price: 59999,  minPax: 0,   includedPax: 100, extraPax: 550,  hours: 4, note: "80 adults + 20 kids, 1 night Superior Room, DJ & PA" },
+    { id: "DEB",  name: "Majestic Debut Package",    pricing: "fixed",   price: 120000, minPax: 0,   includedPax: 100, extraPax: 750,  hours: 4, note: "Sample price – VIP suite stay, food tasting for 2, 25% off extra rooms" },
+    { id: "IMP",  name: "Imperial Wedding Package",  pricing: "fixed",   price: 150000, minPax: 0,   includedPax: 100, extraPax: 800,  hours: 4, note: "Elegant set-up, AV & lights, dessert station, waived corkage" },
+    { id: "ROY",  name: "Royal Wedding Package",     pricing: "fixed",   price: 200000, minPax: 0,   includedPax: 100, extraPax: 1000, hours: 5, note: "Sample price" },
+    { id: "XMAS", name: "Christmas Party (seasonal)",pricing: "perhead", price: 650,    minPax: 50,  includedPax: 0,   extraPax: 0,    hours: 4, note: "Seasonal – sample price" },
+    { id: "NYE",  name: "New Year's Eve Dinner (seasonal)", pricing: "perhead", price: 1500, minPax: 20, includedPax: 0, extraPax: 0, hours: 5, note: "Seasonal – sample price" },
+  ],
+  /* ---------- assets & inventory (sample costs – placeholders) ---------- */
+  assetCategories: [
+    { id: "FF",   name: "Furniture & fixtures",          life: 5 },
+    { id: "APP",  name: "Appliances & aircon",           life: 5 },
+    { id: "IT",   name: "Computers & electronics",       life: 3 },
+    { id: "BQ",   name: "Banquet & events equipment",    life: 5 },
+    { id: "MACH", name: "Machinery & equipment",         life: 10 },
+    { id: "VEH",  name: "Vehicles",                      life: 5 },
+    { id: "BLD",  name: "Building improvements",         life: 10 },
+  ],
+  areas: ["Front desk", "Lobby", "Admin office", "Accounting office", "Sales & events office", "Grand Ballroom", "Function Hall A", "Garden Pavilion", "Pool area", "Housekeeping", "Laundry", "Engineering", "Parking"],
+  // what every room of a type contains: [name, category, cost, qty]
+  roomKit: [
+    ["Split-type aircon 1.5HP", "APP", 32000, 1], ["LED TV 43\"", "APP", 18000, 1], ["Bar refrigerator", "APP", 9500, 1],
+    ["Bed frame & mattress", "FF", 22000, 1], ["Bedside tables", "FF", 3500, 2], ["Wardrobe cabinet", "FF", 12000, 1],
+    ["Hot & cold water heater", "APP", 6500, 1], ["Electronic door lock", "IT", 8500, 1],
+  ],
+  otherAssets: [
+    ["Front desk PC (i5)", "IT", 38000, 2, "Front desk"], ["Receipt printer", "IT", 9500, 1, "Front desk"], ["Card terminal", "IT", 6000, 1, "Front desk"],
+    ["Lobby sofa set", "FF", 65000, 1, "Lobby"], ["Lobby chandelier", "BLD", 120000, 1, "Lobby"], ["CCTV system (16 ch)", "IT", 85000, 1, "Lobby"],
+    ["Office desk", "FF", 9500, 4, "Admin office"], ["Office chair", "FF", 4500, 6, "Admin office"], ["Laptop", "IT", 42000, 2, "Admin office"],
+    ["Accounting PC", "IT", 36000, 2, "Accounting office"], ["Laser printer", "IT", 14000, 1, "Accounting office"], ["Filing cabinet (4-drawer)", "FF", 8500, 3, "Accounting office"],
+    ["Laptop", "IT", 42000, 1, "Sales & events office"],
+    ["Banquet chairs (Tiffany)", "BQ", 1800, 300, "Grand Ballroom"], ["Round banquet tables", "BQ", 6500, 30, "Grand Ballroom"], ["Sound system & mixer", "BQ", 145000, 1, "Grand Ballroom"], ["LED wall", "BQ", 380000, 1, "Grand Ballroom"],
+    ["Banquet chairs (Tiffany)", "BQ", 1800, 120, "Function Hall A"], ["Projector & screen", "BQ", 45000, 1, "Function Hall A"],
+    ["Tent & lighting set", "BQ", 95000, 1, "Garden Pavilion"],
+    ["Pool pump & filter", "MACH", 85000, 1, "Pool area"], ["Pool loungers", "FF", 6500, 12, "Pool area"],
+    ["Industrial washer", "MACH", 180000, 1, "Laundry"], ["Industrial dryer", "MACH", 165000, 1, "Laundry"],
+    ["Housekeeping cart", "FF", 9800, 4, "Housekeeping"], ["Vacuum cleaner", "APP", 12500, 3, "Housekeeping"],
+    ["Standby generator 150kVA", "MACH", 1450000, 1, "Engineering"], ["Water pump & tank", "MACH", 120000, 1, "Engineering"],
+    ["Shuttle van", "VEH", 1650000, 1, "Parking"],
+  ],
+  supplies: [
+    // id, name, category, unit, stock, reorder, cost
+    ["sheet", "Bedsheet set (queen)", "Linens", "set", 140, 60, 950], ["towelB", "Bath towel", "Linens", "pc", 220, 90, 380], ["towelH", "Hand towel", "Linens", "pc", 180, 70, 150],
+    ["pcase", "Pillowcase", "Linens", "pc", 260, 100, 120],
+    ["soap", "Bath soap 30g", "Guest amenities", "pc", 900, 300, 9], ["shamp", "Shampoo 30ml", "Guest amenities", "pc", 850, 300, 11], ["tbrush", "Dental kit", "Guest amenities", "pc", 600, 200, 15],
+    ["slip", "Slippers (pair)", "Guest amenities", "pair", 420, 150, 28], ["water", "Bottled water 500ml", "Guest amenities", "btl", 700, 250, 12], ["coffee", "Coffee & creamer sachet", "Guest amenities", "set", 520, 200, 10],
+    ["deterg", "Laundry detergent", "Cleaning", "kg", 85, 30, 95], ["disinf", "Disinfectant (gal)", "Cleaning", "gal", 24, 10, 380], ["trash", "Trash bags (pack)", "Cleaning", "pack", 60, 20, 85],
+    ["bond", "Bond paper A4 (ream)", "Office", "ream", 18, 8, 260], ["ink", "Printer ink (set)", "Office", "set", 5, 3, 1450], ["rroll", "Receipt paper roll", "Office", "roll", 40, 15, 45],
+    ["bulb", "LED bulb 9W", "Engineering", "pc", 60, 25, 85], ["acfilt", "Aircon filter", "Engineering", "pc", 30, 12, 220],
+  ],
+  // used up automatically each time a room is checked out (per guest unless noted)
+  turnoverKit: [["soap", 1], ["shamp", 1], ["tbrush", 1], ["slip", 1], ["water", 1], ["coffee", 1]],
+  addons: [
+    { id: "graz30",  name: "Grazing table (30 pax)",      price: 15000 },
+    { id: "graz100", name: "Grazing table (100 pax)",     price: 38000 },
+    { id: "pica",    name: "Pica-pica station (100 pax)", price: 10000 },
+    { id: "dessert", name: "Dessert station (100 pax)",   price: 8500 },
+    { id: "pizza",   name: "Pizza station (50 pax)",      price: 8000 },
+    { id: "pasta",   name: "Pasta station (50 pax)",      price: 15000 },
+    { id: "sushi",   name: "Sushi bar (50 pax)",          price: 15000 },
+    { id: "angus",   name: "Angus beef carving (50 pax)", price: 18000 },
+    { id: "popcorn", name: "Popcorn / food cart",         price: 3500 },
+    { id: "xhour",   name: "Extra hall hour",             price: 5000 },
+  ],
+};
