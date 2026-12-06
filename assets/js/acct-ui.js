@@ -3,7 +3,7 @@
   const { h, M, $, val, fd } = A;
   const S = () => QM.get();
   const me = () => QM.me();
-  const canPost = () => ["Accounting", "Manager"].includes(me().role);
+  const canPost = () => QM.can("acct");
   const accOpts = (sel, types) => QMA.get().coa.filter((a) => !types || types.includes(a.type)).map((a) => `<option value="${a.code}" ${a.code === sel ? "selected" : ""}>${a.code} · ${h(a.name)}</option>`).join("");
   const monthStart = (d) => d.slice(0, 8) + "01";
   function periods() {

@@ -168,7 +168,7 @@
     }).sort((x, y) => (x.date < y.date ? 1 : -1));
   }
   function addBill(d, opts) {
-    opts = opts || {}; const a = A(), s = S();
+    opts = opts || {}; if (!opts.by) QM.perm("acct"); const a = A(), s = S();
     need(d.supplier && d.supplier.trim(), "Enter the supplier / payee.");
     need(d.account && acc(d.account), "Pick an account.");
     const amount = r2(d.amount); need(amount > 0, "Enter the amount.");
@@ -182,7 +182,7 @@
     return b;
   }
   function payBill(billId, d, opts) {
-    opts = opts || {}; const a = A(), b = bills().find((x) => x.id === billId); need(b, "Bill not found.");
+    opts = opts || {}; if (!opts.by) QM.perm("acct"); const a = A(), b = bills().find((x) => x.id === billId); need(b, "Bill not found.");
     const amount = r2(d.amount); need(amount > 0 && amount <= b.balance + 0.004, `Amount must be between ₱0 and the balance of ${money(b.balance)}.`);
     need(PAY_FROM.some(([c]) => c === d.from), "Pick where the money comes from.");
     need(d.date && d.date >= b.date && d.date <= S().date, "Payment date can't be before the bill date or after today.");
@@ -192,7 +192,7 @@
     return p;
   }
   function addJournal(d, opts) {
-    opts = opts || {}; const a = A(), s = S();
+    opts = opts || {}; if (!opts.by) QM.perm("acct"); const a = A(), s = S();
     need(d.memo && d.memo.trim(), "Enter a description.");
     need(d.date && d.date >= a.booksStart && d.date <= s.date, `Date must be between ${QM.fmtDate(a.booksStart)} and today.`);
     const lines = (d.lines || []).map((l) => ({ acc: l.acc, dr: r2(l.dr || 0), cr: r2(l.cr || 0) })).filter((l) => l.acc && (l.dr || l.cr));
@@ -206,7 +206,7 @@
     return j;
   }
   function addAccount(d) {
-    need(me().role === "Manager" || me().role === "Accounting", "Only accounting or the manager can add accounts.");
+    QM.perm("acct");
     need(/^\d{4}$/.test(d.code), "Account code: 4 digits."); need(!acc(d.code), "That code is already used.");
     need(d.name && d.name.trim(), "Enter the account name.");
     A().coa.push({ code: d.code, name: d.name.trim(), type: d.type }); A().coa.sort((x, y) => (x.code < y.code ? -1 : 1));

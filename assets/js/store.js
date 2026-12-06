@@ -53,8 +53,15 @@
   function log(action, detail) { S.log.push({ ts: now(), date: S.date, user: me ? me.id : "system", action, detail }); }
   function need(cond, msg) { if (!cond) throw new Error(msg); }
 
-  /* ---------- lookups ---------- */
-  const type = (id) => S.roomTypes.find((t) => t.id === id);
+  /* ---------- permissions: everyone can VIEW everything; each role EDITS only its own job ---------- */
+  const FULL = ["Manager", "Auditor", "Owner / General Manager"];
+  const EDIT = { "Front desk": ["res", "rooms", "cashier"], Events: ["events", "cashier"], Housekeeping: ["rooms", "supplies"], Accounting: ["acct", "assets"] };
+  const AREA = { res: "reservations & guest bills", rooms: "rooms & housekeeping", cashier: "cashier & payments", events: "events", assets: "assets", supplies: "supplies", acct: "accounting", settings: "settings", staff: "staff accounts", audit: "the night audit" };
+  const isFull = () => !!me && FULL.includes(me.role);
+  const can = (area) => bulk || (!!me && (FULL.includes(me.role) || (EDIT[me.role] || []).includes(area)));
+  function perm(area) { if (!can(area)) throw new Error(`View only: your role (${me ? me.role : "not signed in"}) can't change ${AREA[area] || area}. Ask the manager, auditor or owner.`); }
+
+  /* ---------- lookups ---------- */  const type = (id) => S.roomTypes.find((t) => t.id === id);
   const room = (no) => S.rooms.find((r) => r.no === no);
   const resById = (id) => S.res.find((r) => r.id === id);
   const evtById = (id) => S.events.find((e) => e.id === id);
@@ -104,7 +111,7 @@
 
   /* ---------- shifts (cashiering) ---------- */
   function myShift() { return S.shifts.find((s) => s.user === me.id && !s.closeTs) || null; }
-  function openShift(fund) {
+  function openShift(fund) { perm("cashier");
     need(!myShift(), "You already have an open shift.");
     const s = { id: "S" + ++S.seq.shift, user: me.id, date: S.date, openTs: now(), fund: r2(fund), closeTs: null, counted: null };
     S.shifts.push(s); log("Opened shift", `${s.id} · opening fund ${money(fund)}`); save(); return s;
@@ -113,7 +120,7 @@
   function expectedCash(s) {
     return r2(s.fund + shiftTx(s).reduce((a, t) => a + (t.method === "Cash" ? (t.kind === "payment" ? t.amount : t.kind === "refund" ? -t.amount : 0) : 0), 0));
   }
-  function closeShift(counted, note) {
+  function closeShift(counted, note) { perm("cashier");
     const s = myShift(); need(s, "No open shift.");
     s.expected = expectedCash(s); s.counted = r2(counted); s.overShort = r2(s.counted - s.expected); s.closeTs = now(); s.note = note || "";
     log("Closed shift", `${s.id} · expected ${money(s.expected)} · counted ${money(s.counted)} · ${s.overShort >= 0 ? "over" : "short"} ${money(Math.abs(s.overShort))}`);
@@ -121,7 +128,7 @@
   }
 
   /* ---------- reservations ---------- */
-  function createRes(d) {
+  function createRes(d) { perm("res");
     need(d.guest && d.guest.trim(), "Enter the guest's name.");
     need(d.arrival && d.departure && d.departure > d.arrival, "Check the dates (departure must be after arrival).");
     need(d.arrival >= S.date, "Arrival can't be before the hotel date (" + fmtDate(S.date) + ").");
@@ -140,7 +147,7 @@
     S.res.push(r); log("New reservation", `${r.no} · ${r.guest} · Room ${rm} · ${r.arrival} → ${r.departure} · ${r.source}`);
     save(); return r;
   }
-  function checkIn(id) {
+  function checkIn(id) { perm("res");
     const r = resById(id); need(r && r.status === "reserved", "This booking can't be checked in.");
     need(r.arrival <= S.date, "Arrival date is " + fmtDate(r.arrival) + ".");
     need(r.departure > S.date, "Departure date has already passed. Edit the dates first.");
@@ -164,7 +171,7 @@
       addTx({ kind: "discount", cat: "room", res: r.id, night: d, desc: `${r.discount.type} discount (${r.discount.count} of ${r.guests} guests · ID ${r.discount.idNo || "–"}) – VAT exempt + 20%`, amount: ded, exemptNet: r2(exVat - disc20) });
     }
   }
-  function addCharge(ref, { extraId, desc, qty, unit }) {
+  function addCharge(ref, { extraId, desc, qty, unit }) { perm(ref.evt ? "events" : "res");
     const ex = S.extras.find((e) => e.id === extraId);
     const name = desc || (ex ? ex.name : "Charge"); qty = +qty || 1; unit = +unit;
     need(unit > 0, "Enter the price.");
@@ -172,19 +179,19 @@
     const t = addTx({ kind: "charge", cat: ref.evt ? "eventaddon" : "extra", ...ref, desc: qty > 1 ? `${name} × ${qty}` : name, item: name, qty, unit, amount: qty * unit });
     log("Charge", `${t.desc} · ${money(t.amount)} · ${refLabel(ref)}`); save(); return t;
   }
-  function pay(ref, { method, amount, note, refund }) {
+  function pay(ref, { method, amount, note, refund }) { perm("cashier");
     const s = myShift(); need(s, "Open your cashier shift first (Cashier tab).");
     amount = r2(amount); need(amount > 0, "Enter the amount.");
     need(S.methods.includes(method), "Pick a payment method.");
     const t = addTx({ kind: refund ? "refund" : "payment", cat: "payment", ...ref, method, shift: s.id, amount, desc: (refund ? "Refund" : "Payment") + ` · ${method}${note ? " · " + note : ""}` });
     log(refund ? "Refund" : "Payment", `${money(amount)} ${method} · ${refLabel(ref)}`); save(); return t;
   }
-  function setDiscount(id, dsc) {
+  function setDiscount(id, dsc) { perm("res");
     const r = resById(id); need(r, "Not found");
     if (dsc) { need(dsc.count >= 1 && dsc.count <= r.guests, "Number of senior/PWD guests must be 1–" + r.guests + "."); need(dsc.idNo, "Enter the ID number (required by law)."); }
     r.discount = dsc; log(dsc ? "Discount set" : "Discount removed", `${r.no} · ${dsc ? dsc.type + " × " + dsc.count + " · ID " + dsc.idNo : ""}`); save();
   }
-  function extend(id, newDep) {
+  function extend(id, newDep) { perm("res");
     const r = resById(id); need(r && ACTIVE.includes(r.status), "Only active bookings can be changed.");
     need(newDep > S.date && newDep > r.arrival, "Pick a later check-out date.");
     if (newDep > r.departure) {
@@ -194,7 +201,7 @@
     const old = r.departure; r.departure = newDep;
     log(newDep > old ? "Extend stay" : "Shorten stay", `${r.no} · ${old} → ${newDep}`); save();
   }
-  function transfer(id, newRoom, reason) {
+  function transfer(id, newRoom, reason) { perm("res");
     const r = resById(id); need(r && ACTIVE.includes(r.status), "Only active bookings can be moved.");
     const from = r.status === "inhouse" ? S.date : r.arrival;
     need(!roomConflict(newRoom, from, r.departure, r.id), `Room ${newRoom} isn't free for the rest of the stay.`);
@@ -203,7 +210,7 @@
     if (r.status === "inhouse") room(old).hk = "dirty";
     log("Room transfer", `${r.no} · ${old} → ${newRoom}${reason ? " · " + reason : ""}`); save();
   }
-  function checkOut(id) {
+  function checkOut(id) { perm("res");
     const r = resById(id); need(r && r.status === "inhouse", "Guest is not in-house.");
     // day use / same-day check-out: charge at least one night
     if (!S.tx.some((t) => t.res === r.id && t.cat === "room" && live(t))) postRoomNight(r, S.date);
@@ -213,12 +220,12 @@
     room(r.room).hk = "dirty"; turnover(r);
     log("Check-out", `${r.no} · ${r.guest} · Room ${r.room}`); save();
   }
-  function cancelRes(id, reason, noshow) {
+  function cancelRes(id, reason, noshow) { perm("res");
     const r = resById(id); need(r && r.status === "reserved", "Only reservations not yet checked in can be cancelled.");
     r.status = noshow ? "noshow" : "cancelled"; r.cancelReason = reason || "";
     log(noshow ? "No-show" : "Cancelled", `${r.no} · ${r.guest}${reason ? " · " + reason : ""}`); save();
   }
-  function editRes(id, patch) {
+  function editRes(id, patch) { perm("res");
     const r = resById(id); need(r, "Not found");
     ["guest", "phone", "email", "otaRef", "notes", "source"].forEach((k) => { if (patch[k] != null) r[k] = patch[k]; });
     if (patch.guests != null) { need(patch.guests >= 1 && patch.guests <= type(r.typeId).maxPax, "Too many guests for this room."); r.guests = +patch.guests; }
@@ -226,14 +233,14 @@
     log("Edited booking", `${r.no}`); save();
   }
   function voidTx(id, reason) {
-    need(me.role === "Manager", "Only a manager can void a transaction.");
+    need(isFull(), "Only the manager, auditor or owner can void a transaction.");
     const t = S.tx.find((x) => x.id === id); need(t && !t.void, "Not found");
     need(t.date === S.date, "Closed days can't be changed. Post an adjustment today instead.");
     need(reason, "Enter a reason.");
     t.void = { by: me.id, ts: now(), reason };
     log("VOID", `${t.desc} · ${money(t.amount)} · reason: ${reason}`); save();
   }
-  function setHK(no, hk) { room(no).hk = hk; log("Housekeeping", `Room ${no} → ${hk}`); save(); }
+  function setHK(no, hk) { perm("rooms"); room(no).hk = hk; log("Housekeeping", `Room ${no} → ${hk}`); save(); }
 
   /* ---------- events ---------- */
   function eventCalc(e) {
@@ -250,7 +257,7 @@
     return S.events.find((x) => x.id !== e.id && x.hall === e.hall && x.date === e.date && !["cancelled"].includes(x.status) &&
       toMin(x.start) < toMin(e.start) + e.hours * 60 && toMin(e.start) < toMin(x.start) + x.hours * 60) || null;
   }
-  function saveEvent(d) {
+  function saveEvent(d) { perm("events");
     need(d.title && d.title.trim(), "Enter the event name.");
     need(d.client && d.client.trim(), "Enter the client's name.");
     need(d.date, "Pick the event date."); need(pkg(d.pkg), "Pick a package."); need(hall(d.hall), "Pick a venue.");
@@ -272,7 +279,7 @@
     log(d.id ? "Edited event" : "New event", `${e.no} · ${e.title} · ${e.date} · ${hall(e.hall).name} · ${money(eventCalc(e).total)}`); save(); return e;
   }
   function endTime(e) { const m = toMin(e.start) + e.hours * 60; return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; }
-  function setEventStatus(id, status) {
+  function setEventStatus(id, status) { perm("events");
     const e = evtById(id); need(e, "Not found"); need(e.status !== "completed", "Already completed.");
     e.status = status; log("Event " + status, `${e.no} · ${e.title}`); save();
   }
@@ -299,7 +306,7 @@
     };
   }
   function runAudit({ noShowPending } = {}) {
-    need(["Auditor", "Manager"].includes(me.role), "Only the night auditor or a manager can close the day.");
+    need(isFull(), "Only the night auditor, manager or owner can close the day.");
     const c = auditCheck(), d = S.date;
     need(!c.shifts.length, "All cashier shifts must be closed first: " + c.shifts.map((s) => s.user).join(", "));
     need(!c.departures.length, "These guests were due to check out: " + c.departures.map((r) => `${r.guest} (Room ${r.room})`).join(", ") + ". Check them out or extend their stay.");
@@ -332,7 +339,7 @@
     const acc = r2(monthly * months);
     return { monthly: r2(monthly), months, life, accumulated: acc, book: r2(x.cost - acc), fully: months >= life };
   }
-  function saveAsset(d) {
+  function saveAsset(d) { perm("assets");
     need(d.name && d.name.trim(), "Enter the item name."); need(cat(d.cat), "Pick a category."); need(d.location, "Pick where the item is.");
     need(+d.cost > 0, "Enter the cost."); need(d.acquired && d.acquired <= S.date, "Enter the date acquired.");
     need(+d.life > 0, "Enter the useful life in years."); need(+d.salvage >= 0 && +d.salvage < +d.cost, "Salvage value must be less than cost.");
@@ -345,14 +352,14 @@
     if (made.length) log("New asset", `${made[0].tag}${made.length > 1 ? "–" + made[made.length - 1].tag : ""} · ${fields.name} × ${made.length} · ${money(fields.cost)} each · ${fields.location}`);
     save(); return x;
   }
-  function moveAsset(id, location, condition, note) {
+  function moveAsset(id, location, condition, note) { perm("assets");
     const x = S.assets.find((a) => a.id === id); need(x && !x.disposed, "Not found");
     x.history.push({ date: S.date, from: x.location, to: location, condCh: condition !== x.condition ? `${x.condition} → ${condition}` : "", note, by: me.id });
     x.location = location; x.condition = condition;
     log("Asset moved/updated", `${x.tag} · ${x.name} → ${location} · ${condition}${note ? " · " + note : ""}`); save();
   }
   function disposeAsset(id, { how, proceeds, reason }) {
-    need(["Manager", "Auditor"].includes(me.role), "Only a manager or the auditor can dispose of assets.");
+    need(isFull(), "Only the manager, auditor or owner can dispose of assets.");
     const x = S.assets.find((a) => a.id === id); need(x && !x.disposed, "Not found"); need(reason, "Enter a reason.");
     const dp = depr(x, S.date); proceeds = r2(proceeds || 0);
     x.disposed = { date: S.date, how, proceeds, reason, book: dp.book, gain: r2(proceeds - dp.book), by: me.id };
@@ -376,7 +383,7 @@
 
   /* ---------- supplies (consumables) ---------- */
   const supply = (id) => S.supplies.find((s) => s.id === id);
-  function moveStock(id, { type, qty, unitCost, to, note }) {
+  function moveStock(id, { type, qty, unitCost, to, note }) { perm("supplies");
     const s = supply(id); need(s, "Not found"); qty = +qty; need(qty > 0 || type === "count", "Enter a quantity.");
     let delta;
     if (type === "in") { delta = qty; if (unitCost > 0) s.cost = r2(((s.cost * Math.max(0, s.stock)) + unitCost * qty) / (Math.max(0, s.stock) + qty)); }
@@ -446,7 +453,7 @@
     me = s ? userById(s.user) : null; if (me && !me.active) me = null; return me;
   }
   function saveUser(d) {
-    need(me && me.role === "Manager", "Only the manager can manage staff accounts.");
+    need(me && isFull(), "Only the manager, auditor or owner can manage staff accounts.");
     const id = String(d.id || "").trim().toLowerCase();
     need(/^[a-z0-9._-]{3,20}$/.test(id), "Username: 3–20 letters/numbers, no spaces.");
     need(d.name && d.name.trim(), "Enter the staff member's full name."); need(S.roles.includes(d.role), "Pick a role.");
@@ -681,19 +688,21 @@
     try { S = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { S = null; }
     if (!S || S.v !== 1) seedDemo();
     // migration: Front desk and Cashier became one role
-    if (S.roles.includes("Cashier") || S.roles.includes("Front desk")) {
-      S.roles = ["Front desk / Cashier", ...S.roles.filter((r) => r !== "Front desk" && r !== "Cashier")];
-      S.users.forEach((u) => { if (u.role === "Front desk" || u.role === "Cashier") u.role = "Front desk / Cashier"; });
+    if (S.roles.includes("Cashier") || S.roles.includes("Front desk / Cashier")) {
+      S.roles = ["Front desk", ...S.roles.filter((r) => !["Front desk", "Cashier", "Front desk / Cashier"].includes(r))];
+      S.users.forEach((u) => { if (["Cashier", "Front desk / Cashier"].includes(u.role)) u.role = "Front desk"; });
       save();
     }
     // migration: accounting module + demo accountant
+    if (!S.roles.includes("Owner / General Manager")) S.roles.push("Owner / General Manager");
+    if (!S.users.some((u) => u.id === "owner")) { const d = D.users.find((u) => u.id === "owner"); S.users.push({ ...d, pin: hashPin(d.id, "1234"), active: true }); }
     if (!S.users.some((u) => u.id === "accounting1")) { const d = D.users.find((u) => u.id === "accounting1"); S.users.push({ ...d, pin: hashPin(d.id, "1234"), active: true }); }
     if (window.QMA && !S.acct) { QMA.seed(); }
   }
 
   window.QM = {
     load, get: () => S, onChange: (f) => listeners.push(f), save,
-    cashierSummary, login, logout, me: () => me, restoreLogin, saveUser, duty, userName, userById,
+    can, perm, isFull, FULL, EDIT, cashierSummary, login, logout, me: () => me, restoreLogin, saveUser, duty, userName, userById,
     resetDemo: () => { seedDemo(); me = null; sessionStorage.removeItem("qmh-session"); emit(); },
     // helpers
     addDays, diffDays, dow, fmtDate, money, r2, todayLocal, type, room, resById, evtById, holiday, isPeak, pkg, hall, endTime,

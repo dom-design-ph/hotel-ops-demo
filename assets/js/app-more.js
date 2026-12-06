@@ -15,7 +15,7 @@
     else if (tab === "cancelled") list = list.filter((e) => e.status === "cancelled");
     const up = s.events.filter((e) => e.date >= s.date && ["tentative", "confirmed"].includes(e.status));
     const pipeline = up.reduce((a, e) => a + QM.eventCalc(e).total, 0), dep = up.reduce((a, e) => a + QM.paid({ evt: e.id }), 0);
-    return `<div class="head"><div><h1>Events & functions</h1><p>Weddings, debuts, kiddie parties, school and company events, holiday specials: packages, add-ons, deposits and balances.</p></div><div class="row"><button class="btn pri" onclick="A.eventForm()">+ New event</button></div></div>
+    return `<div class="head"><div><h1>Events & functions</h1><p>Weddings, debuts, kiddie parties, school and company events, holiday specials: packages, add-ons, deposits and balances.</p></div><div class="row">${QM.can("events") ? `<button class="btn pri" onclick="A.eventForm()">+ New event</button>` : ""}</div></div>
       <div class="kpis"><div class="kpi dark"><div class="l">Upcoming events</div><div class="v">${up.length}</div><div class="s">${up.filter((e) => e.status === "tentative").length} still tentative</div></div>
         <div class="kpi"><div class="l">Contract value (upcoming)</div><div class="v">${M(pipeline)}</div></div>
         <div class="kpi"><div class="l">Deposits received</div><div class="v">${M(dep)}</div></div>
@@ -65,12 +65,12 @@
   A.eventFolio = (id, mode) => { A.ui.evId = id; A.ui.evMode = mode || null; renderEvFolio(); };
   function renderEvFolio() {
     const s = S(), e = QM.evtById(A.ui.evId), c = QM.eventCalc(e), p = QM.pkg(e.pkg), lines = QM.lines({ evt: e.id }), paid = QM.paid({ evt: e.id }), due = QM.r2(c.total - paid);
-    const sh = QM.myShift(), m = A.ui.evMode, open = ["tentative", "confirmed"].includes(e.status), canEdit = A.allowed("events");
+    const sh = QM.myShift(), m = A.ui.evMode, open = ["tentative", "confirmed"].includes(e.status), canEdit = QM.can("events");
     A.dlg(`${h(e.title)} <span class="pill">${e.no}</span> ${A.evPill(e.status)}`, `
       <div class="grid3 box" style="gap:6px 14px"><div><div class="small muted">Date & time</div><b>${fd(e.date, { weekday: "short", month: "long", day: "numeric", year: "numeric" })}</b><br>${e.start}–${QM.endTime(e)} (${e.hours} h)</div>
         <div><div class="small muted">Venue</div><b>${h(QM.hall(e.hall).name)}</b><br>${e.pax} guests</div><div><div class="small muted">Client</div><b>${h(e.client)}</b><br>${h(e.phone)}</div>
         <div style="grid-column:1/-1"><div class="small muted">Package</div>${h(p.name)} · <span class="muted">${h(p.note)}</span>${e.notes ? `<br><span class="small">Notes: ${h(e.notes)}</span>` : ""}</div></div>
-      <div class="row" style="margin-bottom:12px">${canEdit && open ? `<button class="btn" onclick="A.eventForm('${e.id}')">Edit</button>` : ""}${open ? `<button class="btn gold" onclick="A.eventFolio('${e.id}','pay')">Record payment</button>` : ""}
+      <div class="row" style="margin-bottom:12px">${canEdit && open ? `<button class="btn" onclick="A.eventForm('${e.id}')">Edit</button>` : ""}${open && QM.can("cashier") ? `<button class="btn gold" onclick="A.eventFolio('${e.id}','pay')">Record payment</button>` : ""}
         ${canEdit && e.status === "tentative" ? `<button class="btn ok" onclick="A.act(()=>QM.setEventStatus('${e.id}','confirmed'),'Confirmed')">Confirm booking</button>` : ""}${canEdit && open ? `<button class="btn danger" onclick="if(confirm('Cancel this event?'))A.act(()=>QM.setEventStatus('${e.id}','cancelled'),'Event cancelled')">Cancel event</button>` : ""}
         <button class="btn" onclick="A.printBEO('${e.id}')">Print event order (BEO)</button></div>
       ${m === "pay" ? `<div class="box" style="background:var(--gold-lt)">${sh ? `<b>Record payment</b> <span class="small muted">(shift ${sh.id})</span><div class="grid3" style="margin-top:8px"><label class="f"><span>Amount</span><input type="number" id="ep_amt" value="${(due > 0 ? (paid ? due : Math.round(c.total / 2)) : 0).toFixed(2)}"></label><label class="f"><span>Method</span><select id="ep_m">${s.methods.filter((x) => x !== "OTA prepaid").map((x) => `<option>${x}</option>`).join("")}</select></label><label class="f"><span>Note</span><input id="ep_note" value="${paid ? "Balance payment" : "Downpayment"}"></label></div>
@@ -101,7 +101,7 @@
     if (fc) rows = rows.filter((r) => r.x.cat === fc);
     if (fl === "rooms") rows = rows.filter((r) => r.x.location.startsWith("Room ")); else if (fl) rows = rows.filter((r) => r.x.location === fl);
     if (q) rows = rows.filter((r) => [r.x.name, r.x.tag, r.x.location, r.x.serial, r.x.condition, r.x.supplier].join(" ").toLowerCase().includes(q));
-    const t = rep.total, canAdd = ["Manager", "Auditor", "Accounting"].includes(me().role);
+    const t = rep.total, canAdd = QM.can("assets");
     const locs = [...new Set(s.assets.map((x) => x.location).filter((l) => !l.startsWith("Room ")))].sort();
     return `<div class="head"><div><h1>Assets & depreciation</h1><p>Everything owned by the hotel: in the rooms, offices, halls and back-of-house. Straight-line depreciation is computed monthly.</p></div>
       <div class="row">${canAdd ? `<button class="btn pri" onclick="A.assetForm()">+ Add asset</button>` : ""}<button class="btn" onclick="A.xlsAssets()">⬇ Excel: register & depreciation</button></div></div>
@@ -120,7 +120,7 @@
       ${tab === "disposed" ? `<div class="panel"><div class="tw"><table class="t"><tr><th>Tag</th><th>Item</th><th>Date</th><th>How</th><th>Reason</th><th class="num">Book value</th><th class="num">Proceeds</th><th class="num">Gain / loss</th><th>By</th></tr>${s.assets.filter((x) => x.disposed).map((x) => `<tr class="click" onclick="A.assetDlg('${x.id}')"><td class="small">${x.tag}</td><td>${h(x.name)}<div class="small muted">${h(x.location)}</div></td><td>${fd(x.disposed.date)}</td><td>${h(x.disposed.how)}</td><td>${h(x.disposed.reason)}</td><td class="num">${M(x.disposed.book)}</td><td class="num">${M(x.disposed.proceeds)}</td><td class="num ${x.disposed.gain < 0 ? "neg" : ""}">${M(x.disposed.gain)}</td><td>${h(QM.userName(x.disposed.by))}</td></tr>`).join("") || `<tr><td colspan="9" class="empty">No disposals.</td></tr>`}</table></div></div>` : ""}`;
   };
   A.assetDlg = (id) => {
-    const s = S(), x = s.assets.find((a) => a.id === id), d = QM.depr(x), c = QM.cat(x.cat), canEdit = ["Manager", "Auditor", "Accounting"].includes(me().role);
+    const s = S(), x = s.assets.find((a) => a.id === id), d = QM.depr(x), c = QM.cat(x.cat), canEdit = QM.can("assets");
     const sched = []; const a = new Date(x.acquired + "T00:00:00Z");
     for (let y = 0; y <= x.life; y++) { const end = `${a.getUTCFullYear() + y}-12-31`; const dd = QM.depr(x, end); sched.push({ year: a.getUTCFullYear() + y, acc: dd.accumulated, book: dd.book }); }
     A.dlg(`${h(x.name)} <span class="pill">${x.tag}</span> ${x.disposed ? '<span class="pill red">Disposed</span>' : A.condPill(x.condition)}`, `
@@ -133,7 +133,7 @@
         <div><h3 style="font-size:17px;margin-bottom:6px">History</h3><table class="t small">${(x.history || []).slice().reverse().map((hh) => `<tr><td>${fd(hh.date, { month: "short", day: "numeric", year: "numeric" })}</td><td>${h(hh.from)} → ${h(hh.to)}${hh.condCh ? `<br>${h(hh.condCh)}` : ""}${hh.note ? `<br><span class="muted">${h(hh.note)}</span>` : ""}</td><td>${h(QM.userName(hh.by))}</td></tr>`).join("") || `<tr><td class="muted">No moves or changes.</td></tr>`}
           ${x.disposed ? `<tr><td>${fd(x.disposed.date)}</td><td><b>${h(x.disposed.how)}</b>: ${h(x.disposed.reason)}<br>proceeds ${M(x.disposed.proceeds)} · ${x.disposed.gain >= 0 ? "gain" : "loss"} ${M(Math.abs(x.disposed.gain))}</td><td>${h(QM.userName(x.disposed.by))}</td></tr>` : ""}</table></div></div>
       ${!x.disposed ? `<div id="as_act"></div>` : ""}`,
-      `<button class="btn" onclick="A.close()">Close</button>${!x.disposed ? `<button class="btn" onclick="A.assetMove('${x.id}')">Move / update condition</button>${canEdit ? `<button class="btn" onclick="A.assetForm('${x.id}')">Edit</button>` : ""}${["Manager", "Auditor"].includes(me().role) ? `<button class="btn danger" onclick="A.assetDispose('${x.id}')">Dispose</button>` : ""}` : ""}`, { wide: true });
+      `<button class="btn" onclick="A.close()">Close</button>${!x.disposed && canEdit ? `<button class="btn" onclick="A.assetMove('${x.id}')">Move / update condition</button>${canEdit ? `<button class="btn" onclick="A.assetForm('${x.id}')">Edit</button>` : ""}${QM.isFull() ? `<button class="btn danger" onclick="A.assetDispose('${x.id}')">Dispose</button>` : ""}` : ""}`, { wide: true });
   };
   A.assetMove = (id) => {
     const s = S(), x = s.assets.find((a) => a.id === id);
@@ -178,7 +178,7 @@
       <div class="tabs">${[["stock", "Stock on hand"], ["moves", "Movements"]].map(([k, l]) => `<button class="${tab === k ? "active" : ""}" onclick="A.ui.suTab='${k}';A.render()">${l}</button>`).join("")}</div>
       ${tab === "stock" ? cats.map((c) => `<div class="panel"><h3>${h(c)}</h3><div class="tw"><table class="t"><tr><th>Item</th><th class="num">On hand</th><th class="num">Reorder at</th><th class="num">Unit cost</th><th class="num">Value</th><th class="num">Used (30d)</th><th></th></tr>
         ${rep.rows.filter((r) => r.s.cat === c).map((r) => `<tr><td><b>${h(r.s.name)}</b> ${r.low ? '<span class="pill red">low</span>' : ""}</td><td class="num"><b>${r.s.stock}</b> ${h(r.s.unit)}</td><td class="num">${r.s.reorder}</td><td class="num">${M(r.s.cost)}</td><td class="num">${M(r.s.stock * r.s.cost)}</td><td class="num">${r.used}</td>
-        <td class="num"><button class="btn sm" onclick="A.stockDlg('${r.s.id}','in')">+ In</button> <button class="btn sm" onclick="A.stockDlg('${r.s.id}','out')">Issue</button> <button class="btn sm" onclick="A.stockDlg('${r.s.id}','count')">Count</button></td></tr>`).join("")}</table></div></div>`).join("")
+        <td class="num">${QM.can("supplies") ? `<button class="btn sm" onclick="A.stockDlg('${r.s.id}','in')">+ In</button> <button class="btn sm" onclick="A.stockDlg('${r.s.id}','out')">Issue</button> <button class="btn sm" onclick="A.stockDlg('${r.s.id}','count')">Count</button>` : ""}</td></tr>`).join("")}</table></div></div>`).join("")
       : `<div class="panel"><div class="tw"><table class="t"><tr><th>When</th><th>Item</th><th>Type</th><th class="num">Qty</th><th class="num">Value</th><th>To / note</th><th>By</th></tr>
         ${s.moves.slice().reverse().slice(0, 250).map((m) => { const x = QM.supply(m.supply); return `<tr><td class="small">${fd(m.date, { month: "short", day: "numeric" })}<div class="muted">${tm(m.ts)}</div></td><td>${h(x.name)}</td><td>${{ in: '<span class="pill green">Stock in</span>', out: '<span class="pill amber">Issued</span>', auto: '<span class="pill">Room turnover</span>', count: '<span class="pill violet">Count adj.</span>' }[m.type]}</td><td class="num ${m.qty < 0 ? "neg" : ""}">${m.qty > 0 ? "+" : ""}${m.qty} ${h(x.unit)}</td><td class="num">${M(m.value)}</td><td class="small">${h(m.to)}${m.note ? `<div class="muted">${h(m.note)}</div>` : ""}</td><td class="small">${h(QM.userName(m.user))}</td></tr>`; }).join("")}</table></div></div>`}
       <p class="small muted">Automatic amenities per guest at check-out: ${s.turnoverKit.map(([id, q]) => `${h(QM.supply(id).name)} × ${q}`).join(", ")}.</p>`;
@@ -195,7 +195,7 @@
 
   /* ---------- NIGHT AUDIT ---------- */
   A.views.audit = () => {
-    const s = S(), c = QM.auditCheck(), can = ["Auditor", "Manager"].includes(me().role);
+    const s = S(), c = QM.auditCheck(), can = QM.isFull();
     const ok = (b) => (b ? '<span class="pill green">✓ OK</span>' : '<span class="pill red">Needs action</span>');
     return `<div class="head"><div><h1>Night audit · end of day</h1><p>Closes ${fd(s.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}: posts tonight's room charges, completes today's events, checks every shift and locks the day. Then the hotel date moves to tomorrow.</p></div></div>
       <div class="two"><div class="panel"><h3>Checklist</h3><table class="t">
@@ -273,7 +273,7 @@
 
   /* ---------- STAFF & DUTY ---------- */
   A.views.staff = () => {
-    const s = S(), tab = A.ui.stTab || "duty", isMgr = me().role === "Manager";
+    const s = S(), tab = A.ui.stTab || "duty", isMgr = QM.isFull();
     const from = A.ui.stFrom || QM.addDays(s.date, -6), to = A.ui.stTo || s.date, who = A.ui.stWho || "";
     const duty = QM.duty(from, to).filter((x) => !who || x.user === who);
     let logs = s.log.filter((l) => l.date >= from && l.date <= to && (!who || l.user === who)); const lq = (A.ui.stQ || "").toLowerCase();
@@ -299,15 +299,15 @@
       <label class="f"><span>Role *</span><select id="sf_r">${s.roles.map((r) => `<option ${u && u.role === r ? "selected" : ""}>${r}</option>`).join("")}</select></label>
       <label class="f"><span>${u ? "New PIN (leave blank to keep)" : "PIN (4–6 digits) *"}</span><input id="sf_p" inputmode="numeric" maxlength="6"></label></div>
       ${u ? `<label class="row" style="gap:8px"><input type="checkbox" id="sf_a" style="width:auto" ${u.active ? "checked" : ""}> Active (can sign in)</label>` : ""}
-      <div class="box small" style="margin-top:12px"><b>What each role can open</b><br>Front desk / Cashier: Today, Rooms, Reservations, Events (payments), Cashier (+ Cashier Summary Excel &amp; print), Supplies · Events: Events, Cashier · Housekeeping: Rooms, Supplies · Auditor: everything except Settings · Accounting: Accounting, Reports, Assets, Supplies · Manager: everything</div>`,
+      <div class="box small" style="margin-top:12px"><b>What each role can open</b><br>Front desk: Today, Rooms, Reservations, Events (payments only), Cashier (+ Cashier Summary) · Events: Events, Cashier · Housekeeping: Rooms, Supplies · Accounting: sees every page, edits only Accounting &amp; Assets · Auditor, Manager, Owner / GM: see and edit everything</div>`,
       `<button class="btn" onclick="A.close()">Cancel</button><button class="btn pri" onclick="if(A.act(()=>QM.saveUser({id:${u ? `'${u.id}'` : "A.val('sf_u')"},name:A.val('sf_n'),role:A.val('sf_r'),pin:A.val('sf_p'),active:${u ? "A.val('sf_a')" : "true"}}),'Saved'))A.close()">Save</button>`);
   };
 
   /* ---------- SETTINGS ---------- */
   A.views.settings = () => {
     const s = S(), tab = A.ui.seTab || "rates";
-    const inp = (path, v, w) => `<input type="number" value="${v}" style="width:${w || 100}px;padding:6px 8px" onchange="A.setVal('${path}',this.value)">`;
-    return `<div class="head"><div><h1>Settings</h1><p>Rates, price lists, packages and holidays. Changes are recorded in the audit trail.</p></div><div class="row"><button class="btn danger" onclick="if(confirm('Reset ALL demo data? Every change will be lost.'))A.act(()=>QM.resetDemo())">Reset demo data</button></div></div>
+    const inp = (path, v, w) => `<input type="number" value="${v}" style="width:${w || 100}px;padding:6px 8px" ${QM.isFull() ? "" : "disabled"} onchange="A.setVal('${path}',this.value)">`;
+    return `<div class="head"><div><h1>Settings</h1><p>Rates, price lists, packages and holidays. Changes are recorded in the audit trail.</p></div><div class="row">${QM.isFull() ? "" : `<span class="pill">View only</span>`}<button class="btn danger" style="${QM.isFull() ? "" : "display:none"}" onclick="if(confirm('Reset ALL demo data? Every change will be lost.'))A.act(()=>QM.resetDemo())">Reset demo data</button></div></div>
       <div class="tabs">${[["rates", "Room rates"], ["extras", "Extra charges"], ["events", "Event packages"], ["other", "Sources, holidays & VAT"]].map(([k, l]) => `<button class="${tab === k ? "active" : ""}" onclick="A.ui.seTab='${k}';A.render()">${l}</button>`).join("")}</div>
       ${tab === "rates" ? `<div class="panel"><div class="tw"><table class="t"><tr><th>Room type</th><th>Rooms</th><th>Weekday</th><th>Weekend / holiday</th><th>Good for</th><th>Max</th><th>Extra guest / night</th></tr>${s.roomTypes.map((t, i) => `<tr><td><b>${h(t.name)}</b><div class="small muted">${h(t.wing)}</div></td><td>${s.rooms.filter((r) => r.type === t.id).map((r) => r.no).join(", ")}</td><td>${inp(`roomTypes.${i}.base`, t.base)}</td><td>${inp(`roomTypes.${i}.weekend`, t.weekend)}</td><td>${inp(`roomTypes.${i}.basePax`, t.basePax, 60)}</td><td>${inp(`roomTypes.${i}.maxPax`, t.maxPax, 60)}</td><td>${inp(`roomTypes.${i}.extraPax`, t.extraPax)}</td></tr>`).join("")}</table></div><p class="small muted">Sample rates. Replace with the hotel's actual rates. New rates apply to nights posted from now on.</p></div>` : ""}
       ${tab === "extras" ? `<div class="panel"><table class="t"><tr><th>Item</th><th>Price (0 = staff types the amount)</th></tr>${s.extras.map((e, i) => `<tr><td>${h(e.name)}</td><td>${inp(`extras.${i}.price`, e.price)}</td></tr>`).join("")}</table></div>` : ""}
@@ -319,11 +319,11 @@
           <div class="row" style="margin-top:10px"><input type="date" id="hol_d" style="width:auto"><input id="hol_n" placeholder="Holiday name" style="max-width:200px"><button class="btn sm" onclick="A.addHoliday()">+ Add</button></div></div></div>` : ""}`;
   };
   A.setVal = (path, v) => {
-    if (me().role !== "Manager") return A.toast("Only the manager can change settings.", true);
+    if (!QM.isFull()) return A.toast("View only: only the manager, auditor or owner can change settings.", true);
     const s = S(), keys = path.split("."); let o = s; for (let i = 0; i < keys.length - 1; i++) o = o[keys[i]];
     const k = keys[keys.length - 1], old = o[k]; o[k] = +v;
     QM.log("Setting changed", `${o.name || o.id || keys[0]} · ${k}: ${old} → ${v}`); A.toast("Saved");
   };
-  A.addHoliday = () => { const d = val("hol_d"), n = val("hol_n"); if (!d || !n) return A.toast("Enter date and name", true); S().holidays.push({ date: d, name: n }); QM.log("Holiday added", `${d} ${n}`); };
-  A.delHoliday = (d) => { const s = S(); s.holidays = s.holidays.filter((x) => x.date !== d); QM.log("Holiday removed", d); };
+  A.addHoliday = () => { if (!QM.isFull()) return A.toast("View only.", true); const d = val("hol_d"), n = val("hol_n"); if (!d || !n) return A.toast("Enter date and name", true); S().holidays.push({ date: d, name: n }); QM.log("Holiday added", `${d} ${n}`); };
+  A.delHoliday = (d) => { if (!QM.isFull()) return A.toast("View only.", true); const s = S(); s.holidays = s.holidays.filter((x) => x.date !== d); QM.log("Holiday removed", d); };
 })();

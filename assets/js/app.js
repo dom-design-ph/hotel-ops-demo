@@ -15,12 +15,13 @@
     ["assets", "Assets", "⌂"], ["supplies", "Supplies", "▤"], ["audit", "Night audit", "☾"], ["reports", "Reports", "▲"], ["acct", "Accounting", "⚖"], ["staff", "Staff & duty", "☺"], ["settings", "Settings", "⚙"],
   ];
   const ACCESS = {
-    "Front desk / Cashier": ["dash", "rooms", "res", "events", "cashier", "supplies"],
+    "Front desk": ["dash", "rooms", "res", "events", "cashier"],
     Events: ["dash", "events", "cashier"],
     Housekeeping: ["dash", "rooms", "supplies"],
-    Auditor: ["dash", "rooms", "res", "events", "cashier", "assets", "supplies", "audit", "reports", "acct", "staff"],
-    Accounting: ["dash", "res", "events", "cashier", "assets", "supplies", "reports", "acct", "staff"],
+    Auditor: NAV.map((n) => n[0]),
+    Accounting: NAV.map((n) => n[0]),
     Manager: NAV.map((n) => n[0]),
+    "Owner / General Manager": NAV.map((n) => n[0]),
   };
   const allowed = (v) => me() && (ACCESS[me().role] || []).includes(v);
 
@@ -83,7 +84,14 @@
         <nav class="nav">${NAV.filter((n) => allowed(n[0])).map(([id, label, ic]) => `<button class="${A.view === id ? "active" : ""}" onclick="A.go('${id}')"><i>${ic}</i>${label}${badge[id] ? `<em>${badge[id]}</em>` : ""}</button>`).join("")}</nav>
         <div class="side-foot"><div><div class="who">${h(me().name)}</div><div>${h(me().role)} · @${h(me().id)}</div></div><button class="btn sm" onclick="A.logout()">Log out</button></div>
       </aside>
-      <main class="main" id="main">${(A.views[A.view] || A.views.dash)()}</main></div>`;
+      <main class="main" id="main">${roBar()}${(A.views[A.view] || A.views.dash)()}</main></div>`;
+  }
+  const PAGE_AREA = { rooms: "rooms", res: "res", events: "events", cashier: "cashier", assets: "assets", supplies: "supplies", acct: "acct", audit: "full", staff: "full", settings: "full" };
+  A.canPage = (v) => { const a = PAGE_AREA[v]; return !a || (a === "full" ? QM.isFull() : QM.can(a)); };
+  function roBar() {
+    if (A.canPage(A.view)) return "";
+    const extra = A.view === "events" && QM.can("cashier") ? " You can still record event payments." : "";
+    return `<div class="ro-bar">👁 <b>View only</b>: this page isn't part of your role (${h(me().role)}), so you can look but not change anything.${extra} Changes are made by the team in charge, or the manager, auditor or owner.</div>`;
   }
   A.render = render;
   QM.onChange(() => { render(); if (dlgRefresh && $("#dlg").open) dlgRefresh(); });
@@ -125,8 +133,8 @@
     const low = s.supplies.filter((x) => x.stock <= x.reorder), repair = s.assets.filter((x) => !x.disposed && x.condition === "Under repair");
     const onDuty = QM.duty(QM.addDays(d, -1), d).filter((x) => x.open);
     return `<div class="head"><div><h1>Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 18 ? "afternoon" : "evening"}, ${h(me().name.split(" ")[0])}</h1><p>${fd(d, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}${QM.holiday(d) ? " · " + h(QM.holiday(d).name) : ""} · check-in ${s.business.checkIn} · check-out ${s.business.checkOut}</p></div>
-      <div class="row">${allowed("res") ? `<button class="btn pri" onclick="A.newRes()">+ New reservation</button>` : ""}${allowed("events") ? `<button class="btn" onclick="A.eventForm()">+ New event</button>` : ""}</div></div>
-      ${!shift && me().role === "Front desk / Cashier" ? `<div class="box row"><span class="grow">💡 Open your cashier shift before taking payments.</span><button class="btn gold sm" onclick="A.go('cashier')">Open shift</button></div>` : ""}
+      <div class="row">${QM.can("res") ? `<button class="btn pri" onclick="A.newRes()">+ New reservation</button>` : ""}${QM.can("events") && allowed("events") ? `<button class="btn" onclick="A.eventForm()">+ New event</button>` : ""}</div></div>
+      ${!shift && QM.can("cashier") && !QM.isFull() ? `<div class="box row"><span class="grow">💡 Open your cashier shift before taking payments.</span><button class="btn gold sm" onclick="A.go('cashier')">Open shift</button></div>` : ""}
       <div class="kpis">
         <div class="kpi dark"><div class="l">Occupancy tonight</div><div class="v">${Math.round((occ / sellable) * 100)}%</div><div class="s">${occ} of ${sellable} rooms in-house</div></div>
         <div class="kpi"><div class="l">Arrivals to check in</div><div class="v">${arrivals.length}</div><div class="s">${s.res.filter((r) => r.checkedIn === d).length} already checked in</div></div>
@@ -135,8 +143,8 @@
         <div class="kpi"><div class="l">Rooms to clean</div><div class="v">${cnt("dirty") + s.rooms.filter((r) => r.hk === "dirty" && roomState(r.no).k === "arr").length}</div><div class="s">${cnt("ooo")} out of order</div></div>
       </div>
       <div class="two">
-        <div class="panel"><h3>Arrivals <span class="pill blue">${arrivals.length}</span></h3>${arrivals.length ? `<div class="tw"><table class="t"><tr><th>Guest</th><th>Room</th><th>Nights</th><th>Source</th><th></th></tr>${arrivals.map((r) => `<tr class="click" onclick="A.folio('${r.id}')"><td><b>${h(r.guest)}</b><div class="small muted">${r.no} · ${r.guests} pax${r.arrival < d ? ` · <span style="color:var(--red)">due ${fd(r.arrival, { month: "short", day: "numeric" })}</span>` : ""}</div></td><td>${r.room}<div class="small muted">${h(QM.type(r.typeId).name)}</div></td><td>${QM.diffDays(r.arrival, r.departure)}</td><td>${h(r.source)}</td><td><button class="btn sm ok" onclick="event.stopPropagation();A.doCheckIn('${r.id}')">Check in</button></td></tr>`).join("")}</table></div>` : `<div class="empty">No arrivals left today.</div>`}</div>
-        <div class="panel"><h3>Departures <span class="pill amber">${deps.length}</span></h3>${deps.length ? `<div class="tw"><table class="t"><tr><th>Guest</th><th>Room</th><th class="num">Balance</th><th></th></tr>${deps.map((r) => { const b = QM.balance({ res: r.id }); return `<tr class="click" onclick="A.folio('${r.id}')"><td><b>${h(r.guest)}</b><div class="small muted">${r.no}</div></td><td>${r.room}</td><td class="num ${b > 0 ? "neg" : ""}">${M(b)}</td><td><button class="btn sm" onclick="event.stopPropagation();A.folio('${r.id}')">Settle & check out</button></td></tr>`; }).join("")}</table></div>` : `<div class="empty">No departures left today.</div>`}</div>
+        <div class="panel"><h3>Arrivals <span class="pill blue">${arrivals.length}</span></h3>${arrivals.length ? `<div class="tw"><table class="t"><tr><th>Guest</th><th>Room</th><th>Nights</th><th>Source</th><th></th></tr>${arrivals.map((r) => `<tr class="click" onclick="A.folio('${r.id}')"><td><b>${h(r.guest)}</b><div class="small muted">${r.no} · ${r.guests} pax${r.arrival < d ? ` · <span style="color:var(--red)">due ${fd(r.arrival, { month: "short", day: "numeric" })}</span>` : ""}</div></td><td>${r.room}<div class="small muted">${h(QM.type(r.typeId).name)}</div></td><td>${QM.diffDays(r.arrival, r.departure)}</td><td>${h(r.source)}</td><td>${QM.can("res") ? `<button class="btn sm ok" onclick="event.stopPropagation();A.doCheckIn('${r.id}')">Check in</button>` : ""}</td></tr>`).join("")}</table></div>` : `<div class="empty">No arrivals left today.</div>`}</div>
+        <div class="panel"><h3>Departures <span class="pill amber">${deps.length}</span></h3>${deps.length ? `<div class="tw"><table class="t"><tr><th>Guest</th><th>Room</th><th class="num">Balance</th><th></th></tr>${deps.map((r) => { const b = QM.balance({ res: r.id }); return `<tr class="click" onclick="A.folio('${r.id}')"><td><b>${h(r.guest)}</b><div class="small muted">${r.no}</div></td><td>${r.room}</td><td class="num ${b > 0 ? "neg" : ""}">${M(b)}</td><td>${QM.can("res") ? `<button class="btn sm" onclick="event.stopPropagation();A.folio('${r.id}')">Settle & check out</button>` : ""}</td></tr>`; }).join("")}</table></div>` : `<div class="empty">No departures left today.</div>`}</div>
       </div>
       <div class="two">
         <div class="panel"><h3>Next 14 days · occupancy forecast</h3><div class="bars">${fc.map((x) => `<div style="height:${Math.max(2, x.p * 100)}%;${QM.isPeak(x.day) ? "" : "opacity:.65"}" data-t="${fd(x.day, { weekday: "short", month: "short", day: "numeric" })}: ${x.n} rooms (${Math.round(x.p * 100)}%)"></div>`).join("")}</div><div class="row small muted" style="justify-content:space-between;margin-top:6px"><span>${fd(d, { month: "short", day: "numeric" })}</span><span>darker = weekend / holiday</span><span>${fd(QM.addDays(d, 13), { month: "short", day: "numeric" })}</span></div></div>
@@ -165,10 +173,10 @@
     A.dlg(`Room ${no}`, `<div class="box"><b>${h(t.name)}</b> · ${h(rm.wing)}<div class="small muted">Rate ${M(t.base)} weekdays · ${M(t.weekend)} weekends & holidays · good for ${t.basePax} · max ${t.maxPax} · extra guest ${M(t.extraPax)}/night</div></div>
       <p>Status: <b style="color:${st.c}">${st.label}</b>${st.r ? ` · <a href="#" onclick="event.preventDefault();A.folio('${st.r.id}')">${h(st.r.guest)} (${st.r.no})</a>` : ""}</p>
       <h3 style="font-size:17px;margin:14px 0 6px">Housekeeping</h3>
-      <div class="row">${[["clean", "Clean"], ["dirty", "Dirty"], ["ooo", "Out of order"]].map(([k, l]) => `<button class="btn sm ${rm.hk === k ? "pri" : ""}" onclick="A.act(()=>QM.setHK('${no}','${k}'),'Room ${no}: ${l}');A.roomDlg('${no}')">${l}</button>`).join("")}</div>
+      ${QM.can("rooms") ? "" : `<p class="small muted">View only – housekeeping status is changed by housekeeping, front desk or managers.</p>`}<div class="row" style="${QM.can("rooms") ? "" : "display:none"}">${[["clean", "Clean"], ["dirty", "Dirty"], ["ooo", "Out of order"]].map(([k, l]) => `<button class="btn sm ${rm.hk === k ? "pri" : ""}" onclick="A.act(()=>QM.setHK('${no}','${k}'),'Room ${no}: ${l}');A.roomDlg('${no}')">${l}</button>`).join("")}</div>
       <h3 style="font-size:17px;margin:16px 0 6px">Upcoming bookings</h3>${next.length ? `<table class="t">${next.map((r) => `<tr class="click" onclick="A.folio('${r.id}')"><td>${h(r.guest)}</td><td>${fd(r.arrival)} → ${fd(r.departure)}</td><td>${h(r.source)}</td></tr>`).join("")}</table>` : `<p class="muted small">None.</p>`}
       <h3 style="font-size:17px;margin:16px 0 6px">Items in this room (${items.length})</h3>${items.length ? `<table class="t">${items.map((x) => `<tr class="click" onclick="A.assetDlg('${x.id}')"><td>${h(x.name)}<div class="small muted">${x.tag}</div></td><td>${A.condPill(x.condition)}</td><td class="num">${M(QM.depr(x).book)}</td></tr>`).join("")}</table>` : `<p class="muted small">No items recorded.</p>`}`,
-      `<button class="btn" onclick="A.close()">Close</button>${allowed("res") && !st.r ? `<button class="btn pri" onclick="A.newRes({room:'${no}',typeId:'${rm.type}',source:'Walk-in'})">Book this room</button>` : ""}`);
+      `<button class="btn" onclick="A.close()">Close</button>${QM.can("res") && !st.r ? `<button class="btn pri" onclick="A.newRes({room:'${no}',typeId:'${rm.type}',source:'Walk-in'})">Book this room</button>` : ""}`);
   };
 
   /* ---------- RESERVATIONS ---------- */
@@ -208,6 +216,7 @@
 
   /* new reservation */
   A.newRes = (pre) => {
+    if (!QM.can("res")) return A.toast("View only: your role can't make reservations.", true);
     pre = pre || {}; const s = S();
     const arr = pre.arrival && pre.arrival >= s.date ? pre.arrival : s.date;
     A.ui.nr = { typeId: pre.typeId || "", room: pre.room || "" };
@@ -262,7 +271,7 @@
   };
 
   /* ---------- FOLIO (guest bill) ---------- */
-  A.doCheckIn = (id) => { const r = QM.resById(id); if (QM.room(r.room).hk === "dirty" && !confirm(`Room ${r.room} is marked dirty. Check in anyway?`)) return; if (A.act(() => QM.checkIn(id), `Checked in · Room ${r.room}`)) { if ($("#dlg").open) A.folio(id); } };
+  A.doCheckIn = (id) => { if (!QM.can("res")) return A.toast("View only.", true); const r = QM.resById(id); if (QM.room(r.room).hk === "dirty" && !confirm(`Room ${r.room} is marked dirty. Check in anyway?`)) return; if (A.act(() => QM.checkIn(id), `Checked in · Room ${r.room}`)) { if ($("#dlg").open) A.folio(id); } };
   A.folio = (id, mode) => { A.ui.fmode = mode || null; A.ui.folioId = id; renderFolio(); };
   function renderFolio() {
     const s = S(), r = QM.resById(A.ui.folioId); if (!r) return;
@@ -270,12 +279,13 @@
     const est = QM.quote({ typeId: r.typeId, arrival: r.status === "inhouse" ? s.date : r.arrival, departure: r.departure, guests: r.guests, rate: r.rate });
     const posted = lines.some((l) => l.cat === "room" && l.night === s.date && !l.void);
     const remaining = r.status === "reserved" || r.status === "inhouse" ? est.total - (posted ? 0 : 0) : 0;
-    const mgr = me().role === "Manager", m = A.ui.fmode;
+    const mgr = QM.isFull(), m = A.ui.fmode, cRes = QM.can("res"), cPay = QM.can("cashier");
     const hist = s.log.filter((l) => l.detail && l.detail.includes(r.no)).slice(-30).reverse();
     const actions = [];
     if (r.status === "reserved") actions.push(`<button class="btn ok" onclick="A.doCheckIn('${r.id}')">Check in</button>`, `<button class="btn" onclick="A.folio('${r.id}','pay')">Take deposit</button>`, `<button class="btn" onclick="A.folio('${r.id}','dates')">Change dates</button>`, `<button class="btn" onclick="A.folio('${r.id}','transfer')">Change room</button>`, `<button class="btn" onclick="A.folio('${r.id}','edit')">Edit details</button>`, `<button class="btn" onclick="A.folio('${r.id}','disc')">Senior / PWD</button>`, `<button class="btn danger" onclick="A.folio('${r.id}','cancel')">Cancel / no-show</button>`);
     if (r.status === "inhouse") actions.push(`<button class="btn pri" onclick="A.folio('${r.id}','charge')">+ Add charge</button>`, `<button class="btn gold" onclick="A.folio('${r.id}','pay')">Payment</button>`, `<button class="btn" onclick="A.folio('${r.id}','dates')">Extend / shorten</button>`, `<button class="btn" onclick="A.folio('${r.id}','transfer')">Transfer room</button>`, `<button class="btn" onclick="A.folio('${r.id}','disc')">Senior / PWD</button>`, `<button class="btn" onclick="A.folio('${r.id}','edit')">Edit details</button>`);
     if (r.status === "out" && Math.abs(bal) > 0.009) actions.push(`<button class="btn gold" onclick="A.folio('${r.id}','pay')">Payment</button>`);
+    for (let i = actions.length - 1; i >= 0; i--) { const isPay = /,'pay'\)/.test(actions[i]); if (isPay ? !cPay : !cRes) actions.splice(i, 1); }
     actions.push(`<button class="btn" onclick="A.printFolio('${r.id}')">Print bill</button>`);
     A.dlg(`${h(r.guest)} <span class="pill" style="vertical-align:middle">${r.no}</span> ${A.statusPill(r.status)}`, `
       <div class="grid3 box" style="gap:6px 14px">
@@ -295,7 +305,7 @@
       </table></div>
       ${["reserved", "inhouse"].includes(r.status) ? `<p class="small muted">Room charges still to come (until check-out): <b>${M(remaining)}</b> · estimated final balance <b>${M(bal + remaining)}</b></p>` : ""}
       <details style="margin-top:10px"><summary class="small" style="cursor:pointer;font-weight:600">History – who did what (${hist.length})</summary><table class="t small">${hist.map((l) => `<tr><td>${dt(l.ts)}</td><td><b>${h(QM.userName(l.user))}</b></td><td>${h(l.action)}</td><td class="muted">${h(l.detail)}</td></tr>`).join("")}</table></details>`,
-      `${r.status === "inhouse" ? `<button class="btn ok" onclick="A.doCheckOut('${r.id}')">Check out</button>` : ""}<button class="btn" onclick="A.close()">Close</button>`, { wide: true, refresh: renderFolio });
+      `${r.status === "inhouse" && cRes ? `<button class="btn ok" onclick="A.doCheckOut('${r.id}')">Check out</button>` : ""}<button class="btn" onclick="A.close()">Close</button>`, { wide: true, refresh: renderFolio });
   }
   function folioForm(r, m) {
     const s = S(), bal = QM.balance({ res: r.id });
@@ -344,7 +354,7 @@
         <div class="row"><button class="btn danger" onclick="if(A.act(()=>QM.cancelRes('${r.id}',A.val('fk_r')),'Cancelled'))A.folio('${r.id}')">Cancel booking</button><button class="btn danger" onclick="if(A.act(()=>QM.cancelRes('${r.id}',A.val('fk_r'),true),'Marked no-show'))A.folio('${r.id}')">Mark no-show</button><button class="btn" onclick="A.folio('${r.id}')">Back</button></div>`;
     return "";
   }
-  A.doCheckOut = (id) => {
+  A.doCheckOut = (id) => { if (!QM.can("res")) return A.toast("View only.", true);
     const bal = QM.balance({ res: id });
     if (bal > 0.009) { A.toast(`Collect the balance of ${M(bal)} first.`, true); return A.folio(id, "pay"); }
     if (bal < -0.009) { A.toast(`Refund the credit of ${M(-bal)} first.`, true); return A.folio(id, "pay"); }
@@ -376,11 +386,11 @@
           <button class="btn pri" onclick="if(A.val('cs_cnt')===''){A.toast('Enter the counted cash',true)}else{const r=A.act(()=>QM.closeShift(+A.val('cs_cnt'),A.val('cs_note')));if(r)A.toast(r.overShort===0?'Shift closed · cash is exact':'Shift closed · '+(r.overShort>0?'over ':'short ')+A.M(Math.abs(r.overShort)),r.overShort<0)}">Count & close shift</button>
           <p class="small muted">The system compares your count with what it expects. Any over/short is recorded under your name.</p></div>
         <div class="panel"><h3>This shift's transactions (${mine.length})</h3><div class="tw" style="max-height:320px;overflow-y:auto"><table class="t">${mine.map((t) => `<tr class="${t.void ? "void" : ""}"><td class="small">${tm(t.ts)}</td><td>${h(QM.refLabel(t))}</td><td>${t.method}</td><td class="num">${t.kind === "refund" ? "−" : ""}${M(t.amount)}</td></tr>`).join("") || `<tr><td class="empty">No payments yet.</td></tr>`}</table></div></div></div>`
-      : `<div class="panel" style="max-width:520px"><h3>Open your shift</h3><p class="muted">Count the starting cash (change fund) in your drawer.</p><div class="row"><input type="number" id="os_fund" placeholder="e.g. 5000" style="max-width:200px"><button class="btn gold" onclick="A.act(()=>QM.openShift(+A.val('os_fund')||0),'Shift opened')">Open shift</button></div></div>`}
+      : !QM.can("cashier") ? "" : `<div class="panel" style="max-width:520px"><h3>Open your shift</h3><p class="muted">Count the starting cash (change fund) in your drawer.</p><div class="row"><input type="number" id="os_fund" placeholder="e.g. 5000" style="max-width:200px"><button class="btn gold" onclick="A.act(()=>QM.openShift(+A.val('os_fund')||0),'Shift opened')">Open shift</button></div></div>`}
       <div class="panel"><h3>Cashier summary <span class="small muted" style="font-family:var(--font);font-weight:400">extract or print · matches the auditor's end-of-day report</span></h3>
         <div class="row"><label class="f" style="margin:0"><span>From</span><input type="date" id="cx_from" value="${A.ui.cxFrom || s.date}" max="${s.date}" style="width:auto"></label>
           <label class="f" style="margin:0"><span>To</span><input type="date" id="cx_to" value="${A.ui.cxTo || s.date}" max="${s.date}" style="width:auto"></label>
-          <label class="f" style="margin:0"><span>Cashier</span><select id="cx_who" style="width:auto">${["Auditor", "Manager", "Accounting"].includes(me().role) ? `<option value="">All cashiers</option>` : ""}${s.users.filter((u) => ["Auditor", "Manager", "Accounting"].includes(me().role) || u.id === me().id).map((u) => `<option value="${u.id}" ${u.id === me().id ? "selected" : ""}>${h(u.name)}</option>`).join("")}</select></label>
+          <label class="f" style="margin:0"><span>Cashier</span><select id="cx_who" style="width:auto">${QM.isFull() || me().role === "Accounting" ? `<option value="">All cashiers</option>` : ""}${s.users.filter((u) => QM.isFull() || me().role === "Accounting" || u.id === me().id).map((u) => `<option value="${u.id}" ${u.id === me().id ? "selected" : ""}>${h(u.name)}</option>`).join("")}</select></label>
           <div style="align-self:end" class="row"><button class="btn" onclick="A.printCashier(A.val('cx_from'),A.val('cx_to'),A.val('cx_who'))">🖨 Print</button><button class="btn gold" onclick="A.xlsCashier(A.val('cx_from'),A.val('cx_to'),A.val('cx_who'))">⬇ Cashier Summary (Excel)</button></div></div>
         <p class="small muted" style="margin:8px 0 0">The night auditor's end-of-day Excel contains the same Cashier summary sheet, and checks that all cashier summaries add up to the day's total collections.</p></div>
       <div class="panel"><h3>Shift history</h3><div class="tw"><table class="t"><tr><th>Shift</th><th>Staff</th><th>Date</th><th>Opened</th><th>Closed</th><th class="num">Fund</th><th class="num">Expected cash</th><th class="num">Counted</th><th class="num">Over / short</th></tr>
