@@ -76,7 +76,8 @@
     if (!me()) { app.innerHTML = loginHTML(); setTimeout(() => { const u = $("#lu"); if (u) u.focus(); }, 30); return; }
     if (!allowed(A.view)) A.view = "dash";
     const s = S(), c = QM.auditCheck();
-    const badge = { dash: c.arrivals.length + c.departures.length, cashier: QM.myShift() ? 0 : 0, supplies: s.supplies.filter((x) => x.stock <= x.reorder).length };
+    const pendingReq = (s.roomReqs || []).filter((q) => q.status === "pending").length;
+    const badge = { res: QM.can("res") ? pendingReq : 0, dash: c.arrivals.length + c.departures.length, cashier: QM.myShift() ? 0 : 0, supplies: s.supplies.filter((x) => x.stock <= x.reorder).length };
     app.innerHTML = `<div class="shell">
       <aside class="side">
         <div class="brand"><div class="crest">Q</div><div><b>Queen Margarette</b><small>Hotel operations</small></div></div>
@@ -142,6 +143,7 @@
         <div class="kpi"><div class="l">Collections today</div><div class="v">${M(rep.summary.collections)}</div><div class="s">room charges post at night audit</div></div>
         <div class="kpi"><div class="l">Rooms to clean</div><div class="v">${cnt("dirty") + s.rooms.filter((r) => r.hk === "dirty" && roomState(r.no).k === "arr").length}</div><div class="s">${cnt("ooo")} out of order</div></div>
       </div>
+      ${A.reqPanel(true)}
       <div class="two">
         <div class="panel"><h3>Arrivals <span class="pill blue">${arrivals.length}</span></h3>${arrivals.length ? `<div class="tw"><table class="t"><tr><th>Guest</th><th>Room</th><th>Nights</th><th>Source</th><th></th></tr>${arrivals.map((r) => `<tr class="click" onclick="A.folio('${r.id}')"><td><b>${h(r.guest)}</b><div class="small muted">${r.no} · ${r.guests} pax${r.arrival < d ? ` · <span style="color:var(--red)">due ${fd(r.arrival, { month: "short", day: "numeric" })}</span>` : ""}</div></td><td>${r.room}<div class="small muted">${h(QM.type(r.typeId).name)}</div></td><td>${QM.diffDays(r.arrival, r.departure)}</td><td>${h(r.source)}</td><td>${QM.can("res") ? `<button class="btn sm ok" onclick="event.stopPropagation();A.doCheckIn('${r.id}')">Check in</button>` : ""}</td></tr>`).join("")}</table></div>` : `<div class="empty">No arrivals left today.</div>`}</div>
         <div class="panel"><h3>Departures <span class="pill amber">${deps.length}</span></h3>${deps.length ? `<div class="tw"><table class="t"><tr><th>Guest</th><th>Room</th><th class="num">Balance</th><th></th></tr>${deps.map((r) => { const b = QM.balance({ res: r.id }); return `<tr class="click" onclick="A.folio('${r.id}')"><td><b>${h(r.guest)}</b><div class="small muted">${r.no}</div></td><td>${r.room}</td><td class="num ${b > 0 ? "neg" : ""}">${M(b)}</td><td>${QM.can("res") ? `<button class="btn sm" onclick="event.stopPropagation();A.folio('${r.id}')">Settle & check out</button>` : ""}</td></tr>`; }).join("")}</table></div>` : `<div class="empty">No departures left today.</div>`}</div>
@@ -183,8 +185,8 @@
   A.views.res = () => {
     const tab = A.ui.resTab || "timeline";
     return `<div class="head"><div><h1>Reservations</h1><p>Bookings from walk-ins, phone, Facebook, Agoda, Booking.com and the website, all in one place.</p></div><div class="row"><button class="btn pri" onclick="A.newRes()">+ New reservation</button></div></div>
-      <div class="tabs">${[["timeline", "Room calendar"], ["list", "All bookings"]].map(([k, l]) => `<button class="${tab === k ? "active" : ""}" onclick="A.ui.resTab='${k}';A.render()">${l}</button>`).join("")}</div>
-      ${tab === "timeline" ? timeline() : resList()}`;
+      <div class="tabs">${[["timeline", "Room calendar"], ["list", "All bookings"], ["req", `Room requests from Events${(S().roomReqs || []).filter((q) => q.status === "pending").length ? " (" + (S().roomReqs || []).filter((q) => q.status === "pending").length + ")" : ""}`]].map(([k, l]) => `<button class="${tab === k ? "active" : ""}" onclick="A.ui.resTab='${k}';A.render()">${l}</button>`).join("")}</div>
+      ${tab === "timeline" ? timeline() : tab === "req" ? A.reqPanel(false) : resList()}`;
   };
   function timeline() {
     const s = S(), start = A.ui.tlStart || QM.addDays(s.date, -2), days = []; for (let i = 0; i < 16; i++) days.push(QM.addDays(start, i));
@@ -219,23 +221,23 @@
     if (!QM.can("res")) return A.toast("View only: your role can't make reservations.", true);
     pre = pre || {}; const s = S();
     const arr = pre.arrival && pre.arrival >= s.date ? pre.arrival : s.date;
-    A.ui.nr = { typeId: pre.typeId || "", room: pre.room || "" };
+    A.ui.nr = { typeId: pre.typeId || "", room: pre.room || "", req: pre.req || null, evt: pre.evt || null };
     A.dlg("New reservation", `
       <div class="grid2">
-        <label class="f"><span>Guest name *</span><input id="nr_guest"></label>
-        <label class="f"><span>Mobile</span><input id="nr_phone" inputmode="tel" placeholder="09xx xxx xxxx"></label>
+        ${pre.req ? `<div class="box" style="grid-column:1/-1;background:var(--gold-lt)"><b>Booking for room request ${h((QM.roomReq(pre.req) || {}).no)}</b> from Events · ${h((QM.roomReq(pre.req) || {}).notes || "")}</div>` : ""}<label class="f"><span>Guest name *</span><input id="nr_guest" value="${h(pre.guest || "")}"></label>
+        <label class="f"><span>Mobile</span><input id="nr_phone" inputmode="tel" placeholder="09xx xxx xxxx" value="${h(pre.phone || "")}"></label>
         <label class="f"><span>Booked through *</span><select id="nr_source" onchange="A.nrUpdate()">${s.sources.map((x) => `<option ${x.id === (pre.source || "Walk-in") ? "selected" : ""}>${x.id}</option>`).join("")}</select></label>
         <label class="f"><span>OTA / reference no.</span><input id="nr_ota" placeholder="Agoda / Booking.com no."></label>
       </div>
       <div class="grid3">
         <label class="f"><span>Check-in *</span><input type="date" id="nr_arr" value="${arr}" min="${s.date}" onchange="A.nrUpdate()"></label>
-        <label class="f"><span>Check-out *</span><input type="date" id="nr_dep" value="${QM.addDays(arr, 1)}" min="${QM.addDays(s.date, 1)}" onchange="A.nrUpdate()"></label>
-        <label class="f"><span>Guests *</span><input type="number" id="nr_pax" value="2" min="1" max="12" onchange="A.nrUpdate()"></label>
+        <label class="f"><span>Check-out *</span><input type="date" id="nr_dep" value="${pre.departure && pre.departure > arr ? pre.departure : QM.addDays(arr, 1)}" min="${QM.addDays(s.date, 1)}" onchange="A.nrUpdate()"></label>
+        <label class="f"><span>Guests *</span><input type="number" id="nr_pax" value="${pre.guests || 2}" min="1" max="12" onchange="A.nrUpdate()"></label>
       </div>
       <div id="nr_av"></div>
       <div class="grid2">
         <label class="f"><span>Agreed rate per night (leave blank = standard rate)</span><input type="number" id="nr_rate" min="0" placeholder="e.g. OTA net rate" oninput="A.nrTotal()"></label>
-        <label class="f"><span>Notes</span><input id="nr_notes" placeholder="Special requests, company, etc."></label>
+        <label class="f"><span>Notes</span><input id="nr_notes" placeholder="Special requests, company, etc." value="${h(pre.notes || "")}"></label>
       </div>
       <div class="box"><b>Deposit received now (optional)</b><div class="grid2" style="margin-top:8px"><label class="f"><span>Amount</span><input type="number" id="nr_dep_amt" min="0"></label><label class="f"><span>Method</span><select id="nr_dep_m">${s.methods.map((m) => `<option>${m}</option>`).join("")}</select></label></div><div class="small muted">Deposits need an open cashier shift.</div></div>`,
       `<button class="btn" onclick="A.close()">Cancel</button><button class="btn pri" onclick="A.saveRes()">Save reservation</button>`);
@@ -263,7 +265,8 @@
     el.innerHTML = `<b>Estimated total: ${M(q.total)}</b><div class="small muted">${q.nights.map((n) => `${fd(n.date, { weekday: "short", month: "short", day: "numeric" })}: ${M(n.rate)}${n.peak && !val("nr_rate") ? " (peak)" : ""}${n.extra ? ` + ${M(n.extra)} extra guest` : ""}`).join(" · ")}</div>`;
   };
   A.saveRes = () => {
-    const r = A.act(() => QM.createRes({ guest: val("nr_guest"), phone: val("nr_phone"), source: val("nr_source"), otaRef: val("nr_ota"), arrival: val("nr_arr"), departure: val("nr_dep"), guests: +val("nr_pax"), typeId: A.ui.nr.typeId, room: A.ui.nr.room || (($("#nr_room") || {}).value), rate: val("nr_rate") || null, notes: val("nr_notes") }));
+    const r = A.act(() => QM.createRes({ guest: val("nr_guest"), phone: val("nr_phone"), source: val("nr_source"), otaRef: val("nr_ota"), arrival: val("nr_arr"), departure: val("nr_dep"), guests: +val("nr_pax"), typeId: A.ui.nr.typeId, room: A.ui.nr.room || (($("#nr_room") || {}).value), rate: val("nr_rate") || null, notes: val("nr_notes"), req: A.ui.nr.req, evt: A.ui.nr.evt }));
+    if (r && A.ui.nr.req) A.act(() => QM.bookFromRequest(A.ui.nr.req, r.id));
     if (!r) return;
     const amt = +val("nr_dep_amt");
     if (amt > 0) A.act(() => QM.pay({ res: r.id }, { method: val("nr_dep_m"), amount: amt, note: "Deposit" }));
@@ -425,5 +428,31 @@
     if (!from || !to || to < from) return A.toast("Check the dates.", true);
     A.printHTML("Cashier Summary " + from, A.hotelHead("Cashier Summary") + A.cashierHTML(QM.cashierSummary(from, to, userId || null)));
     QM.log("Printed cashier summary", `${from}${from !== to ? " to " + to : ""} · ${userId ? QM.userName(userId) : "all front desk staff"}`);
-  };  A.start = () => { QM.load(); QM.restoreLogin(); render(); };
+  };  /* ---------- room requests from Events (shown to the Front desk) ---------- */
+  const RQ = { pending: ["Waiting for front desk", "amber"], booked: ["Booked", "green"], declined: ["Declined", "red"], withdrawn: ["Withdrawn", ""] };
+  A.reqPill = (st) => `<span class="pill ${RQ[st][1]}">${RQ[st][0]}</span>`;
+  A.reqRows = (list, opts) => list.map((q) => {
+    const e = q.evt ? QM.evtById(q.evt) : null, t = q.typeId ? QM.type(q.typeId) : null, booked = q.resIds.map((id) => QM.resById(id)).filter(Boolean);
+    const acts = q.status === "pending" ? `${QM.can("res") && !(opts && opts.eventsView) ? `<button class="btn sm ok" onclick="A.reqBook('${q.id}')">Book room ${q.resIds.length + 1} of ${q.rooms}</button> <button class="btn sm danger" onclick="A.reqDecline('${q.id}')">Decline</button>` : ""}${QM.can("events") && opts && opts.eventsView ? `<button class="btn sm" onclick="A.act(()=>QM.withdrawRequest('${q.id}'),'Request withdrawn')">Withdraw</button>` : ""}` : "";
+    return `<tr><td><b>${q.no}</b><div class="small muted">${fd(new Date(q.ts).toISOString().slice(0, 10), { month: "short", day: "numeric" })} · ${h(QM.userName(q.by))}</div></td>
+      <td><b>${h(q.guest)}</b>${e ? `<div class="small muted">for ${h(e.title)} (${e.no})</div>` : ""}${q.notes ? `<div class="small">${h(q.notes)}</div>` : ""}</td>
+      <td>${fd(q.arrival, { month: "short", day: "numeric" })} → ${fd(q.departure, { month: "short", day: "numeric" })}<div class="small muted">${QM.diffDays(q.arrival, q.departure)} night(s)</div></td>
+      <td><b>${q.rooms}</b> × ${t ? h(t.name) : "any room"}<div class="small muted">${q.guests} guest(s) each</div></td>
+      <td>${A.reqPill(q.status)}${booked.length ? `<div class="small">${booked.map((r) => `<a href="#" onclick="event.preventDefault();A.folio('${r.id}')">${r.no} · Rm ${r.room}</a>`).join("<br>")}</div>` : ""}${q.reason ? `<div class="small" style="color:var(--red)">${h(q.reason)}</div>` : ""}${q.handledBy ? `<div class="small muted">by ${h(QM.userName(q.handledBy))}</div>` : ""}</td>
+      <td class="num">${acts}</td></tr>`;
+  }).join("");
+  A.reqTable = (list, opts) => `<div class="tw"><table class="t"><tr><th>Request</th><th>Guest / group</th><th>Dates</th><th>Rooms</th><th>Status</th><th></th></tr>${A.reqRows(list, opts) || `<tr><td colspan="6" class="empty">No room requests.</td></tr>`}</table></div>`;
+  A.reqPanel = (onlyPending) => {
+    const all = (S().roomReqs || []).slice().reverse(), list = onlyPending ? all.filter((q) => q.status === "pending") : all;
+    if (onlyPending && !list.length) return "";
+    return `<div class="panel" style="border-color:var(--gold)"><h3>🛏 Room requests from Events <span class="pill amber">${all.filter((q) => q.status === "pending").length} waiting</span></h3>${A.reqTable(list)}
+      <p class="small muted" style="margin:6px 0 0">The Events team asks for rooms for their guests. Tap <b>Book</b> to make the reservation (details are filled in for you), or <b>Decline</b> with a reason.</p></div>`;
+  };
+  A.reqBook = (id) => {
+    const q = QM.roomReq(id); if (!q) return;
+    A.newRes({ req: q.id, evt: q.evt, guest: q.guest, phone: q.phone, arrival: q.arrival, departure: q.departure, typeId: q.typeId, guests: q.guests, source: "Events", notes: `${q.no}${q.notes ? " · " + q.notes : ""}` });
+  };
+  A.reqDecline = (id) => { const reason = prompt("Why can't this request be booked? (Events will see this)"); if (reason == null) return; A.act(() => QM.declineRequest(id, reason), "Request declined"); };
+
+  A.start = () => { QM.load(); QM.restoreLogin(); render(); };
 })();

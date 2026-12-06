@@ -40,7 +40,7 @@
       users: D.users.map((u) => ({ ...u, pin: hashPin(u.id, "1234"), active: true })), roles: clone(D.roles), sessions: [],
       halls: clone(D.halls), packages: clone(D.packages), addons: clone(D.addons),
       date: todayLocal(), seq: { res: 0, evt: 0, tx: 0, shift: 0, asset: 0, move: 0 },
-      res: [], events: [], tx: [], shifts: [], days: [], log: [],
+      res: [], events: [], tx: [], shifts: [], days: [], log: [], roomReqs: [],
       assetCategories: clone(D.assetCategories), areas: clone(D.areas), assets: [],
       supplies: D.supplies.map(([id, name, cat, unit, stock, reorder, cost]) => ({ id, name, cat, unit, stock, reorder, cost })),
       turnoverKit: clone(D.turnoverKit), moves: [],
@@ -142,7 +142,7 @@
       guest: d.guest.trim(), phone: d.phone || "", email: d.email || "", source: d.source || "Walk-in", otaRef: d.otaRef || "",
       typeId: d.typeId, room: rm, arrival: d.arrival, departure: d.departure, guests: +d.guests,
       rate: d.rate ? +d.rate : null, discount: null, notes: d.notes || "", status: "reserved",
-      bookedOn: S.date, by: me.id, checkedIn: null, checkedOut: null,
+      bookedOn: S.date, by: me.id, checkedIn: null, checkedOut: null, req: d.req || null, evt: d.evt || null,
     };
     S.res.push(r); log("New reservation", `${r.no} · ${r.guest} · Room ${rm} · ${r.arrival} → ${r.departure} · ${r.source}`);
     save(); return r;
@@ -293,8 +293,51 @@
     e.posted = true; e.status = "completed";
   }
 
-  /* ---------- night audit ---------- */
-  function auditCheck() {
+  /* ---------- room requests: Events asks the Front desk to reserve rooms ---------- */
+  const roomReq = (id) => (S.roomReqs || []).find((r) => r.id === id);
+  function requestRooms(d) {
+    perm("events"); S.roomReqs = S.roomReqs || []; S.seq.rq = S.seq.rq || 0;
+    need(d.guest && d.guest.trim(), "Enter the guest or group name.");
+    need(d.arrival && d.departure && d.departure > d.arrival, "Check the dates (check-out must be after check-in).");
+    need(d.arrival >= S.date, "Check-in can't be before the hotel date.");
+    const q = { id: "Q" + ++S.seq.rq, no: "RQ-" + String(S.seq.rq).padStart(4, "0"), evt: d.evt || null, guest: d.guest.trim(), phone: d.phone || "",
+      arrival: d.arrival, departure: d.departure, rooms: Math.max(1, Math.min(50, +d.rooms || 1)), typeId: d.typeId || "", guests: Math.max(1, +d.guests || 2),
+      rate: d.rate ? +d.rate : null, notes: d.notes || "", status: "pending", by: me.id, ts: now(), resIds: [], handledBy: null, reason: "" };
+    S.roomReqs.push(q);
+    log("Room request", `${q.no} · ${q.rooms} room(s) · ${q.arrival} → ${q.departure} · ${q.guest}${q.evt ? " · " + (evtById(q.evt) || {}).no : ""}`); save(); return q;
+  }
+  function bookFromRequest(id, resId) {
+    perm("res"); const q = roomReq(id); need(q && q.status === "pending", "This request is no longer pending.");
+    q.resIds.push(resId); if (q.resIds.length >= q.rooms) { q.status = "booked"; q.handledBy = me.id; q.handledTs = now(); }
+    log("Room request booked", `${q.no} · ${(resById(resId) || {}).no} (${q.resIds.length} of ${q.rooms})`); save();
+  }
+  function declineRequest(id, reason) {
+    perm("res"); const q = roomReq(id); need(q && q.status === "pending", "This request is no longer pending.");
+    need(reason && reason.trim(), "Enter a reason so the Events team knows why.");
+    q.status = "declined"; q.reason = reason.trim(); q.handledBy = me.id; q.handledTs = now();
+    log("Room request declined", `${q.no} · ${q.reason}`); save();
+  }
+  function withdrawRequest(id) {
+    perm("events"); const q = roomReq(id); need(q && q.status === "pending", "Only pending requests can be withdrawn.");
+    q.status = "withdrawn"; q.handledBy = me.id; q.handledTs = now(); log("Room request withdrawn", q.no); save();
+  }
+
+  /* ---------- venues (function halls): only manager, auditor, owner ---------- */
+  function saveHall(d) {
+    need(isFull(), "View only: only the manager, auditor or owner can add or change venues.");
+    need(d.name && d.name.trim(), "Enter the venue name."); const cap = Math.round(+d.cap); need(cap > 0, "Enter the capacity (number of guests).");
+    let x = d.id ? hall(d.id) : null; const old = x ? { ...x } : null;
+    if (!x) { need(!S.halls.some((v) => v.name.toLowerCase() === d.name.trim().toLowerCase()), "A venue with that name already exists."); x = { id: "V" + (S.halls.length + 1) + now().toString(36).slice(-3).toUpperCase(), active: true }; S.halls.push(x); }
+    if (d.active === false && x.active !== false) {
+      const up = S.events.filter((e) => e.hall === x.id && e.date >= S.date && ["tentative", "confirmed"].includes(e.status));
+      need(!up.length, `${x.name} has ${up.length} upcoming event(s). Move them to another venue first.`);
+    }
+    x.name = d.name.trim(); x.cap = cap; x.notes = d.notes || ""; if (d.active != null) x.active = !!d.active;
+    log(old ? "Venue edited" : "Venue added", old ? `${old.name}${old.name !== x.name ? " → " + x.name : ""} · capacity ${old.cap} → ${cap}${old.active !== false && x.active === false ? " · deactivated" : old.active === false && x.active ? " · re-activated" : ""}` : `${x.name} · capacity ${cap}`);
+    save(); return x;
+  }
+
+  /* ---------- night audit ---------- */  function auditCheck() {
     const d = S.date;
     return {
       arrivals: S.res.filter((r) => r.status === "reserved" && r.arrival <= d),
@@ -678,6 +721,14 @@
     moveStock("towelB", { type: "count", qty: supply("towelB").stock - 4, note: "Monthly linen count – 4 missing" });
     moveStock("ink", { type: "out", qty: supply("ink").stock - 2, to: "Accounting office" });
     day(false);
+    // sample room requests from Events to the Front desk
+    try {
+      const wed = S.events.find((e) => e.title.includes("Wedding") && e.status === "confirmed"), rot = S.events.find((e) => e.title.includes("Rotary"));
+      as("events1");
+      if (wed) requestRooms({ evt: wed.id, guest: "Santos – Mendoza wedding entourage", phone: wed.phone, arrival: wed.date, departure: addDays(wed.date, 1), rooms: 4, typeId: "DLX", guests: 2, notes: "Bride & groom suite + 3 rooms for family. 20% off extra rooms per package." });
+      if (rot) { const q = requestRooms({ evt: rot.id, guest: "Lucena Rotary Club – guest speakers", phone: rot.phone, arrival: rot.date, departure: addDays(rot.date, 1), rooms: 1, typeId: "SUP", guests: 2, notes: "Guest speaker from Manila" });
+        as("frontdesk1"); const free = freeRooms("SUP", q.arrival, q.departure)[0]; if (free) { const r = createRes({ guest: q.guest, phone: q.phone, arrival: q.arrival, departure: q.departure, guests: 2, typeId: "SUP", room: free.no, source: "Events", req: q.id, evt: q.evt, notes: q.notes }); bookFromRequest(q.id, r.id); } }
+    } catch (e) { console.warn(e); }
     S.log = S.log.filter((l) => l.action !== "New asset");
     if (window.QMA) QMA.seed();
     me = null; clock = null; S.log.push({ ts: now(), date: S.date, user: "system", action: "Demo data loaded", detail: `21 days of sample history · ${S.assets.length} assets` });
@@ -703,6 +754,8 @@
       if (S.acct) ["bills", "pays", "journals"].forEach((k) => S.acct[k].forEach((x) => sw(x, "by")));
       save();
     }
+    if (!S.roomReqs) S.roomReqs = [];
+    if (!S.sources.some((x) => x.id === "Events")) S.sources.push({ id: "Events", commission: 0 });
     // migration: accounting module + demo accountant    if (!S.roles.includes("Owner / General Manager")) S.roles.push("Owner / General Manager");
     if (!S.users.some((u) => u.id === "owner")) { const d = D.users.find((u) => u.id === "owner"); S.users.push({ ...d, pin: hashPin(d.id, "1234"), active: true }); }
     if (!S.users.some((u) => u.id === "accounting1")) { const d = D.users.find((u) => u.id === "accounting1"); S.users.push({ ...d, pin: hashPin(d.id, "1234"), active: true }); }
@@ -719,6 +772,7 @@
     myShift, openShift, closeShift, expectedCash, shiftTx,
     createRes, checkIn, checkOut, addCharge, pay, setDiscount, extend, transfer, cancelRes, editRes, voidTx, setHK,
     cat, depr, saveAsset, moveAsset, disposeAsset, assetReport, supply, moveStock, supplyReport,
+    roomReq, requestRooms, bookFromRequest, declineRequest, withdrawRequest, saveHall,
     eventCalc, saveEvent, setEventStatus, hallConflict, auditCheck, runAudit, report, log: (a, b) => { log(a, b); save(); },
   };
 })();

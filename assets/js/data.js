@@ -54,7 +54,7 @@ window.QM_DEFAULTS = {
   ],
   sources: [
     { id: "Walk-in", commission: 0 }, { id: "Phone", commission: 0 }, { id: "Facebook", commission: 0 },
-    { id: "Website", commission: 0 }, { id: "Agoda", commission: 15 }, { id: "Booking.com", commission: 15 },
+    { id: "Website", commission: 0 }, { id: "Events", commission: 0 }, { id: "Agoda", commission: 15 }, { id: "Booking.com", commission: 15 },
   ],
   methods: ["Cash", "GCash", "Maya", "Card", "Bank transfer", "OTA prepaid"],
   holidays: [
