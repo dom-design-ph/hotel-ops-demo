@@ -337,7 +337,77 @@
     save(); return x;
   }
 
-  /* ---------- night audit ---------- */  function auditCheck() {
+  /* ---------- adding new items to lists (supplies: housekeeping + managers; the rest: manager / auditor / owner) ---------- */
+  const slug = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 10) || "item";
+  const newId = (list, base) => { let id = slug(base), n = 1; while (list.some((x) => x.id.toLowerCase() === id.toLowerCase())) id = slug(base).slice(0, 8) + ++n; return id; };
+  const num = (v, msg, min) => { const x = +v; need(v != null && String(v).trim() !== "" && isFinite(x) && x >= (min == null ? 0 : min), msg); return x; };
+  function change(kind, old, x) { const diff = old ? Object.keys(x).filter((k) => typeof x[k] !== "object" && old[k] !== x[k]).map((k) => `${k}: ${old[k]} → ${x[k]}`).join(", ") : ""; log(old ? kind + " edited" : kind + " added", `${x.name || x.no}${diff ? " · " + diff : ""}`); save(); return x; }
+  function saveSupply(d) {
+    perm("supplies"); need(d.name && d.name.trim(), "Enter the item name."); need(d.cat && d.cat.trim(), "Enter or pick a category."); need(d.unit && d.unit.trim(), "Enter the unit (pc, set, pack…).");
+    const reorder = num(d.reorder, "Enter the reorder level (0 or more)."), cost = d.cost === "" || d.cost == null ? null : num(d.cost, "Enter a valid unit cost.");
+    let x = d.id ? supply(d.id) : null; const old = x ? { ...x } : null;
+    if (!x) { need(!S.supplies.some((s) => s.name.toLowerCase() === d.name.trim().toLowerCase()), "An item with that name already exists."); x = { id: newId(S.supplies, d.name), stock: 0, cost: cost || 0 }; S.supplies.push(x); }
+    else if (cost != null && x.stock === 0) x.cost = cost;
+    Object.assign(x, { name: d.name.trim(), cat: d.cat.trim(), unit: d.unit.trim(), reorder });
+    return change("Supply item", old, x);
+  }
+  function saveExtra(d) {
+    need(isFull(), "View only: only the manager, auditor or owner can change the extra-charges list.");
+    need(d.name && d.name.trim(), "Enter the charge name."); const price = num(d.price, "Enter the price (0 = staff types the amount).");
+    let x = d.id ? S.extras.find((e) => e.id === d.id) : null; const old = x ? { ...x } : null;
+    if (!x) { x = { id: newId(S.extras, d.name) }; S.extras.push(x); }
+    Object.assign(x, { name: d.name.trim(), price, active: d.active !== false });
+    return change("Extra charge", old, x);
+  }
+  function savePackage(d) {
+    need(isFull(), "View only: only the manager, auditor or owner can change event packages.");
+    need(d.name && d.name.trim(), "Enter the package name."); need(["perhead", "fixed"].includes(d.pricing), "Pick the pricing type.");
+    const price = num(d.price, "Enter the price.", 1), hours = num(d.hours, "Enter the hours of hall use.", 1);
+    let x = d.id ? pkg(d.id) : null; const old = x ? { ...x } : null;
+    if (!x) { x = { id: newId(S.packages, d.name).toUpperCase() }; S.packages.push(x); }
+    Object.assign(x, { name: d.name.trim(), pricing: d.pricing, price, hours, note: d.note || "", active: d.active !== false,
+      minPax: d.pricing === "perhead" ? num(d.minPax || 0, "Minimum guests must be 0 or more.") : 0,
+      includedPax: d.pricing === "fixed" ? num(d.includedPax, "Enter how many guests the price covers.", 1) : 0,
+      extraPax: d.pricing === "fixed" ? num(d.extraPax || 0, "Enter the price per extra guest.") : 0 });
+    return change("Event package", old, x);
+  }
+  function saveAddon(d) {
+    need(isFull(), "View only: only the manager, auditor or owner can change event add-ons.");
+    need(d.name && d.name.trim(), "Enter the add-on name."); const price = num(d.price, "Enter the price.", 1);
+    let x = d.id ? S.addons.find((a) => a.id === d.id) : null; const old = x ? { ...x } : null;
+    if (!x) { x = { id: newId(S.addons, d.name) }; S.addons.push(x); }
+    Object.assign(x, { name: d.name.trim(), price, active: d.active !== false });
+    return change("Event add-on", old, x);
+  }
+  function saveRoomType(d) {
+    need(isFull(), "View only: only the manager, auditor or owner can change room types.");
+    need(d.name && d.name.trim(), "Enter the room type name."); need(d.wing && d.wing.trim(), "Enter the wing / building.");
+    const base = num(d.base, "Enter the weekday rate.", 1), weekend = num(d.weekend, "Enter the weekend / holiday rate.", 1);
+    const basePax = num(d.basePax, "Enter how many guests the rate covers.", 1), maxPax = num(d.maxPax, "Enter the maximum guests.", 1), extraPax = num(d.extraPax || 0, "Enter the extra-guest charge.");
+    need(maxPax >= basePax, "Maximum guests can't be less than the guests included.");
+    let x = d.id ? type(d.id) : null; const old = x ? { ...x } : null;
+    if (!x) { need(!S.roomTypes.some((t) => t.name.toLowerCase() === d.name.trim().toLowerCase() && t.wing === d.wing.trim()), "That room type already exists in this wing."); x = { id: newId(S.roomTypes, d.name).toUpperCase() }; S.roomTypes.push(x); }
+    Object.assign(x, { name: d.name.trim(), wing: d.wing.trim(), base, weekend, basePax, maxPax, extraPax });
+    S.rooms.filter((r) => r.type === x.id).forEach((r) => (r.wing = x.wing));
+    return change("Room type", old, x);
+  }
+  function addRoom(d) {
+    need(isFull(), "View only: only the manager, auditor or owner can add rooms.");
+    const no = String(d.no || "").trim().toUpperCase(); need(/^[A-Z0-9-]{1,8}$/.test(no), "Room number: letters/numbers only, up to 8 characters.");
+    need(!room(no), `Room ${no} already exists.`); const t = type(d.type); need(t, "Pick the room type.");
+    const r = { no, type: t.id, wing: t.wing, hk: "clean" }; S.rooms.push(r);
+    S.rooms.sort((a, b) => (a.wing === b.wing ? a.no.localeCompare(b.no, undefined, { numeric: true }) : a.wing.localeCompare(b.wing)));
+    log("Room added", `Room ${no} · ${t.name} · ${t.wing}`); save(); return r;
+  }
+  function changeRoomType(no, typeId) {
+    need(isFull(), "View only: only the manager, auditor or owner can change rooms.");
+    const r = room(no), t = type(typeId); need(r && t, "Not found.");
+    const fut = S.res.filter((x) => x.room === no && ["reserved", "inhouse"].includes(x.status)); need(!fut.length, `Room ${no} has ${fut.length} active booking(s). Change it after they check out.`);
+    const old = r.type; r.type = t.id; r.wing = t.wing; log("Room changed", `Room ${no} · ${type(old).name} → ${t.name}`); save();
+  }
+
+  /* ---------- night audit ---------- */
+  function auditCheck() {
     const d = S.date;
     return {
       arrivals: S.res.filter((r) => r.status === "reserved" && r.arrival <= d),
@@ -772,6 +842,7 @@
     myShift, openShift, closeShift, expectedCash, shiftTx,
     createRes, checkIn, checkOut, addCharge, pay, setDiscount, extend, transfer, cancelRes, editRes, voidTx, setHK,
     cat, depr, saveAsset, moveAsset, disposeAsset, assetReport, supply, moveStock, supplyReport,
+    saveSupply, saveExtra, savePackage, saveAddon, saveRoomType, addRoom, changeRoomType,
     roomReq, requestRooms, bookFromRequest, declineRequest, withdrawRequest, saveHall,
     eventCalc, saveEvent, setEventStatus, hallConflict, auditCheck, runAudit, report, log: (a, b) => { log(a, b); save(); },
   };
