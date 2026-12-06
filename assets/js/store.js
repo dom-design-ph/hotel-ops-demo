@@ -18,7 +18,7 @@
   const dow = (s) => new Date(s + "T00:00:00Z").getUTCDay();
   const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const fmtDate = (s, opt) => new Date(s + "T00:00:00Z").toLocaleDateString("en-PH", { timeZone: "UTC", ...(opt || { month: "short", day: "numeric", year: "numeric" }) });
-  const money = (n) => "₱" + (+n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = (n) => { n = +n || 0; return (n < -0.004 ? "−₱" : "₱") + Math.abs(n).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 
   /* ---------- state ---------- */
   function fresh() {
